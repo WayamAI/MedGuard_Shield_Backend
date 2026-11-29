@@ -55,4 +55,26 @@ describe("openapi.json matches what the generator would produce right now", () =
     expect(document.servers[0]?.url).not.toMatch(/\/api/);
     expect(Object.keys(document.paths).every((p) => p.startsWith("/api/"))).toBe(true);
   });
+
+  /**
+   * Regression for a frontend-reported gap: these account/admin write routes
+   * had no `requestBody` schema at all, so OpenAPI couldn't serve as the
+   * integration source of truth for them.
+   */
+  it("publishes a requestBody schema for every admin/account write endpoint", () => {
+    const document = buildDocument() as {
+      paths: Record<string, Record<string, { requestBody?: unknown }>>;
+    };
+    const mustHaveBody: Array<[string, string]> = [
+      ["/api/members/invites", "post"],
+      ["/api/members/{userId}/role", "patch"],
+      ["/api/api-keys", "post"],
+      ["/api/auth/change-password", "post"],
+      ["/api/auth/mfa/confirm", "post"],
+      ["/api/auth/mfa/disable", "post"],
+    ];
+    for (const [path, method] of mustHaveBody) {
+      expect(document.paths[path]?.[method]?.requestBody, `${method.toUpperCase()} ${path}`).toBeDefined();
+    }
+  });
 });

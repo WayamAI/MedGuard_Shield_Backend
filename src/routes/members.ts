@@ -14,8 +14,8 @@ export const membersRouter = Router();
 const ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
 export const userIdParam = z.object({ userId: z.coerce.number().int().positive() });
 export const inviteIdParam = z.object({ inviteId: z.coerce.number().int().positive() });
-const inviteBody = z.object({ email: z.string().email(), role: z.enum(ROLES) });
-const roleBody = z.object({ role: z.enum(ROLES) });
+export const inviteBody = z.object({ email: z.string().email(), role: z.enum(ROLES) });
+export const roleBody = z.object({ role: z.enum(ROLES) });
 membersRouter.get("/", async (req, res, next) => {
   try {
     ok(res, await listMembers(ctxOf(req)));

@@ -16,7 +16,7 @@ apiKeysRouter.get("/", requirePermission("apikey:read"), async (req, res, next) 
   }
 });
 
-const createBody = z.object({ name: z.string().trim().min(1).max(120) });
+export const createBody = z.object({ name: z.string().trim().min(1).max(120) });
 
 /** The secret is returned exactly once, in this response, and is unrecoverable afterward. */
 apiKeysRouter.post("/", requirePermission("apikey:create"), validate({ body: createBody }), async (req, res, next) => {

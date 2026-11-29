@@ -309,7 +309,7 @@ authRouter.post("/reset-password", createSensitiveAuthLimiter(), validate({ body
   }
 });
 
-const changePasswordBody = z.object({
+export const changePasswordBody = z.object({
   currentPassword: z.string().min(1),
   newPassword: z.string().min(10, "Password must be at least 10 characters"),
 });
@@ -336,7 +336,7 @@ authRouter.post("/mfa/enroll", requireAuth, async (req, res, next) => {
   }
 });
 
-const mfaCodeBody = z.object({ code: z.string().trim().min(1) });
+export const mfaCodeBody = z.object({ code: z.string().trim().min(1) });
 
 /** Confirms enrollment with a real code from the authenticator app; returns recovery codes once. */
 authRouter.post("/mfa/confirm", requireAuth, validate({ body: mfaCodeBody }), async (req, res, next) => {
@@ -351,7 +351,7 @@ authRouter.post("/mfa/confirm", requireAuth, validate({ body: mfaCodeBody }), as
   }
 });
 
-const disableMfaBody = z.object({ password: z.string().min(1), code: z.string().trim().min(1) });
+export const disableMfaBody = z.object({ password: z.string().min(1), code: z.string().trim().min(1) });
 
 authRouter.post("/mfa/disable", requireAuth, validate({ body: disableMfaBody }), async (req, res, next) => {
   try {

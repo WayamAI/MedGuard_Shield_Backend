@@ -132,19 +132,19 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/auth/accept-invite", tag: "Auth", summary: "Accept an invite and set a password", auth: "public" , response: okResponseSchema },
   { method: "post", path: "/auth/forgot-password", tag: "Auth", summary: "Request a password reset email", auth: "public" , response: okResponseSchema },
   { method: "post", path: "/auth/reset-password", tag: "Auth", summary: "Reset password with a mailed token", auth: "public" , response: okResponseSchema },
-  { method: "post", path: "/auth/change-password", tag: "Auth", summary: "Change password (requires current)", auth: "session" , response: okResponseSchema },
+  { method: "post", path: "/auth/change-password", tag: "Auth", summary: "Change password (requires current)", auth: "session", body: auth.changePasswordBody , response: okResponseSchema },
   { method: "post", path: "/auth/mfa/enroll", tag: "Auth", summary: "Start TOTP enrollment", auth: "session" , response: mfaEnrollResponseSchema },
-  { method: "post", path: "/auth/mfa/confirm", tag: "Auth", summary: "Confirm enrollment, receive recovery codes", auth: "session" , response: mfaConfirmResponseSchema },
-  { method: "post", path: "/auth/mfa/disable", tag: "Auth", summary: "Disable MFA (password + code)", auth: "session" , response: okResponseSchema },
+  { method: "post", path: "/auth/mfa/confirm", tag: "Auth", summary: "Confirm enrollment, receive recovery codes", auth: "session", body: auth.mfaCodeBody , response: mfaConfirmResponseSchema },
+  { method: "post", path: "/auth/mfa/disable", tag: "Auth", summary: "Disable MFA (password + code)", auth: "session", body: auth.disableMfaBody , response: okResponseSchema },
   { method: "get", path: "/auth/sessions", tag: "Auth", summary: "List active sessions", auth: "session" , response: sessionListResponseSchema },
   { method: "post", path: "/auth/sessions/{id}/revoke", tag: "Auth", summary: "Revoke one session", auth: "session", params: auth.sessionIdParam , response: okResponseSchema },
   { method: "post", path: "/auth/sessions/revoke-others", tag: "Auth", summary: "Revoke every other session", auth: "session" , response: okResponseSchema },
 
   { method: "get", path: "/members", tag: "Members", summary: "List organization members", auth: "session" , response: memberListResponseSchema },
-  { method: "post", path: "/members/invites", tag: "Members", summary: "Invite a member (ADMIN only)", auth: "session" , response: okResponseSchema },
+  { method: "post", path: "/members/invites", tag: "Members", summary: "Invite a member (ADMIN only)", auth: "session", body: members.inviteBody , response: okResponseSchema },
   { method: "post", path: "/members/invites/{inviteId}/resend", tag: "Members", summary: "Resend an invite (ADMIN only)", auth: "session", params: members.inviteIdParam , response: okResponseSchema },
   { method: "delete", path: "/members/invites/{inviteId}", tag: "Members", summary: "Revoke an invite (ADMIN only)", auth: "session", params: members.inviteIdParam , response: okResponseSchema },
-  { method: "patch", path: "/members/{userId}/role", tag: "Members", summary: "Change a member's role (ADMIN only)", auth: "session", params: members.userIdParam , response: okResponseSchema },
+  { method: "patch", path: "/members/{userId}/role", tag: "Members", summary: "Change a member's role (ADMIN only)", auth: "session", params: members.userIdParam, body: members.roleBody , response: okResponseSchema },
   { method: "post", path: "/members/{userId}/deactivate", tag: "Members", summary: "Deactivate a member (ADMIN only)", auth: "session", params: members.userIdParam , response: okResponseSchema },
   { method: "post", path: "/members/{userId}/reactivate", tag: "Members", summary: "Reactivate a member (ADMIN only)", auth: "session", params: members.userIdParam , response: okResponseSchema },
 
@@ -250,7 +250,7 @@ const ROUTES: RouteSpec[] = [
   { method: "post", path: "/import/{entity}", tag: "Import", summary: "Import a CSV or XLSX upload (ADMIN only)", auth: "session", params: entityParam , response: importReportResponseSchema },
 
   { method: "get", path: "/api-keys", tag: "Ingest", summary: "List ingestion API keys (ADMIN only)", auth: "session" , response: apiKeyListResponseSchema },
-  { method: "post", path: "/api-keys", tag: "Ingest", summary: "Create an ingestion API key, secret shown once (ADMIN only)", auth: "session" , response: apiKeyCreatedResponseSchema },
+  { method: "post", path: "/api-keys", tag: "Ingest", summary: "Create an ingestion API key, secret shown once (ADMIN only)", auth: "session", body: apiKeys.createBody , response: apiKeyCreatedResponseSchema },
   { method: "post", path: "/api-keys/{id}/revoke", tag: "Ingest", summary: "Revoke an ingestion API key (ADMIN only)", auth: "session", params: apiKeys.idParam , response: apiKeyRevokedResponseSchema },
   { method: "post", path: "/ingest/{recordType}", tag: "Ingest", summary: "Ingest JSON rows (X-API-Key header, not a session)", auth: "public", params: recordTypeParam , response: ingestResultResponseSchema },
 
