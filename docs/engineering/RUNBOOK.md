@@ -66,6 +66,42 @@ Only affects the demo seeds' accounts (`npm run db:seed`, `db:seed:demo`), not r
 
 Not rotated in place — `POST /api/api-keys/:id/revoke` revokes immediately (checked on every ingest request, see `tests/integration/api-key-scope.test.ts`'s "a revoked key is rejected immediately" case), then `POST /api/api-keys` issues a new one. The secret is shown exactly once at creation and never again (only its hash is stored), so there is no "rotate and keep the old one working for a grace period" option by design — a connector needs the new secret before the old one is revoked, or it goes down momentarily.
 
+## Running the backend against `medguard_demo` (CEO walkthrough)
+
+Audit rows can only be deleted in a database whose name contains "demo" (see
+the `audit_delete_by_database_name` migration) — `medguard_dev` can't be
+wiped clean this way, so the presentation database is a separate one,
+`medguard_demo`, seeded fresh with the Meridian story.
+
+One-time setup, if `medguard_demo` doesn't exist yet or needs a clean reset:
+
+```sh
+createdb medguard_demo
+DATABASE_URL="postgresql://$USER@localhost:5432/medguard_demo?schema=public" npx prisma migrate deploy
+set -a && . ./.env && set +a
+DATABASE_URL="postgresql://$USER@localhost:5432/medguard_demo?schema=public" npm run db:seed
+```
+
+Start the server pointed at it, on a different port so it can run alongside
+the normal dev server:
+
+```sh
+PORT=4100 FRONTEND_ORIGIN=http://localhost:8080 \
+  DATABASE_URL="postgresql://$USER@localhost:5432/medguard_demo?schema=public" \
+  npx tsx src/server.ts
+```
+
+**Switch back** to the normal dev setup (port from `.env`, `medguard_dev`)
+by just stopping that process and starting the server the usual way:
+
+```sh
+npm run dev
+```
+
+`DATABASE_URL` above is passed for that one run only — it is never written
+to `.env` or committed, so the normal `npm run dev` picks `.env`'s
+`medguard_dev` back up automatically.
+
 ## Checking audit-chain integrity
 
 ```
