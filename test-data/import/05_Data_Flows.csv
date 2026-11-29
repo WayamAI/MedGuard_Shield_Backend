@@ -1,0 +1,16 @@
+sourceAssetName,targetAssetName,phiTypeName,recordsPerDay,encrypted
+Genomics Sequencing Store,Research Data Warehouse,Prescription History,320,false
+Oncology Treatment Planner,Pharmacy Dispensing System,Prescription History,410,true
+Pharmacy Dispensing System,Claims Reconciliation DB,Insurance Member Details,1850,false
+Telehealth Video Gateway,Mental Health Case Notes,Mental Health Notes,140,true
+Cardiology Results Viewer,Research Data Warehouse,Prescription History,260,true
+Radiology Reporting DB,Research Data Warehouse,Prescription History,900,false
+Maternity Records Store,Claims Reconciliation DB,Insurance Member Details,210,true
+Claims Reconciliation DB,Research Data Warehouse,Insurance Member Details,2400,false
+Emergency Triage Tablet Fleet,Cardiology Results Viewer,Appointment Contact Details,380,false
+Patient Feedback Survey Tool,Research Data Warehouse,Appointment Contact Details,95,true
+Dialysis Unit Monitor Hub,Research Data Warehouse,Prescription History,1200,false
+Blood Bank Inventory System,Oncology Treatment Planner,Prescription History,60,true
+Mental Health Case Notes,Claims Reconciliation DB,Insurance Member Details,75,true
+Telehealth Video Gateway,Pharmacy Dispensing System,Prescription History,190,true
+Oncology Treatment Planner,Research Data Warehouse,Prescription History,150,true

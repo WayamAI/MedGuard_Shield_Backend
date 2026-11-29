@@ -1,0 +1,16 @@
+displayName,email,kind,department,role,active,mfaEnabled
+Kavya Menon,k.menon@meridian-test.example,USER,Genetics Lab,,true,true
+Samuel Ortiz,s.ortiz@meridian-test.example,USER,Oncology,,true,true
+Rhea Kapoor,r.kapoor@meridian-test.example,USER,Pharmacy,,true,false
+Leo Brandt,l.brandt@meridian-test.example,USER,Digital Health,,true,true
+Tomas Novak,t.novak@meridian-test.example,USER,Radiology,,true,true
+Marcus Webb,m.webb@meridian-test.example,USER,Revenue Cycle,,true,false
+Ines Duarte,i.duarte@meridian-test.example,USER,Clinical Research,,true,true
+Owen Price,o.price@meridian-test.example,USER,Emergency Dept,,true,false
+Farah Siddiqui,f.siddiqui@meridian-test.example,USER,Behavioural Health,,true,true
+Daniel Fischer (contractor),d.fischer@contractor-test.example,USER,IT Infrastructure,,false,false
+Aisha Rahman (former staff),a.rahman@meridian-test.example,USER,Pharmacy,,false,false
+svc-genomics-export,,SERVICE_ACCOUNT,Genetics Lab,,true,false
+svc-claims-batch,,SERVICE_ACCOUNT,Revenue Cycle,,true,false
+svc-research-etl,,SERVICE_ACCOUNT,Clinical Research,,true,false
+svc-dialysis-collector,,SERVICE_ACCOUNT,Nephrology,,true,false

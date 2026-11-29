@@ -1,0 +1,10 @@
+name,type,phiVolume,encrypted,mfaEnabled,lastAssessedAt
+,OTHER,100,true,true,
+Broken Type Asset,SPACESHIP,100,true,true,
+Negative Records Asset,DATABASE,-50,true,true,
+Text Records Asset,DATABASE,lots,true,true,
+Maybe Encrypted Asset,DATABASE,10,maybe,true,
+"=HYPERLINK(""http://evil.example"",""click"")",OTHER,10,true,true,
+Identifier Leak Asset 123-45-6789,DATABASE,10,true,true,
+Duplicate Asset,DATABASE,10,true,true,
+Duplicate Asset,DATABASE,10,true,true,
