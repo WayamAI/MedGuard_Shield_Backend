@@ -173,6 +173,41 @@ async function existingRecordErrors(
       names.forEach((n, i) => { if (existing.has(n.toLowerCase())) clash(i, n); });
       break;
     }
+    case "identities": {
+      const existingNames = new Set(
+        (await db.identity.findMany({ where: scope(ctx), select: { displayName: true } }))
+          .map((r) => r.displayName.toLowerCase()),
+      );
+      const existingEmails = new Set(
+        (await db.identity.findMany({ where: { ...scope(ctx), email: { not: null } }, select: { email: true } }))
+          .map((r) => (r.email ?? "").toLowerCase()),
+      );
+      const seenEmails = new Map<string, number>();
+      resolved.forEach((r, i) => {
+        const name = String(r.displayName);
+        if (existingNames.has(name.toLowerCase())) { clash(i, name); return; }
+
+        const email = r.email ? String(r.email).toLowerCase() : null;
+        if (!email) return;
+        if (existingEmails.has(email)) {
+          errors.push({
+            row: rowNumbers[i] ?? 0, field: "email",
+            message: `Identity email "${email}" is already used by another identity.`,
+          });
+          return;
+        }
+        const firstSeen = seenEmails.get(email);
+        if (firstSeen !== undefined) {
+          errors.push({
+            row: rowNumbers[i] ?? 0, field: "email",
+            message: `Duplicate email "${email}" within this file — already used on row ${firstSeen}`,
+          });
+          return;
+        }
+        seenEmails.set(email, rowNumbers[i] ?? 0);
+      });
+      break;
+    }
     case "phi-types": {
       const existing = new Set(
         (await db.pHIType.findMany({ where: scope(ctx), select: { name: true } })).map((r) => r.name.toLowerCase()),
@@ -319,6 +354,8 @@ async function insertRows(
       return (await db.asset.createMany({ data: scoped as never })).count;
     case "phi-types":
       return (await db.pHIType.createMany({ data: scoped as never })).count;
+    case "identities":
+      return (await db.identity.createMany({ data: scoped as never })).count;
     case "vendors":
       return (await db.vendor.createMany({ data: scoped as never })).count;
     case "data-flows":

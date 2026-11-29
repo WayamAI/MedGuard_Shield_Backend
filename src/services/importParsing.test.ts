@@ -25,7 +25,7 @@ describe("templateCsv", () => {
   });
 
   it("produces a template that parses cleanly through its own validator", () => {
-    for (const slug of ["assets", "phi-types", "data-flows", "vendors", "access-grants", "threats", "risks"]) {
+    for (const slug of ["assets", "phi-types", "identities", "data-flows", "vendors", "access-grants", "threats", "risks"]) {
       const spec = specFor(slug)!;
       const result = parseCsv(spec, templateCsv(spec));
       expect(result.errors, `${slug} template should self-validate`).toEqual([]);
@@ -47,7 +47,7 @@ const ASSET_ROW = ["Epic EHR Core", "EHR", 412000, true, true, new Date("2026-08
 
 describe("templateXlsx", () => {
   it("produces a workbook that parses cleanly through its own validator", async () => {
-    for (const slug of ["assets", "phi-types", "data-flows", "vendors", "access-grants", "threats", "risks"]) {
+    for (const slug of ["assets", "phi-types", "identities", "data-flows", "vendors", "access-grants", "threats", "risks"]) {
       const spec = specFor(slug)!;
       const result = await parseXlsx(spec, await templateXlsx(spec));
       expect(result.errors, `${slug} xlsx template should self-validate`).toEqual([]);
