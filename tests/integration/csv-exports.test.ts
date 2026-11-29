@@ -24,6 +24,7 @@ describe("CSV exports", () => {
   it.each([
     "/api/assets", "/api/vendors", "/api/access", "/api/threats", "/api/risks",
     "/api/remediations", "/api/controls", "/api/policies", "/api/phi-inventory", "/api/audit",
+    "/api/identities",
   ])("exports %s as text/csv with a header row and audits the export", async (path) => {
     const res = await get(`${path}?format=csv`);
     expect(res.status).toBe(200);
@@ -55,6 +56,13 @@ describe("CSV exports", () => {
   it("export honours the same filters as the JSON list", async () => {
     const jsonRes = await get("/api/threats?severity=CRITICAL");
     const csvRes = await get("/api/threats?severity=CRITICAL&format=csv");
+    const csvRows = csvRes.text.split("\r\n").filter(Boolean).length - 1; // minus header
+    expect(csvRows).toBe(jsonRes.body.data.length);
+  });
+
+  it("identities export honours the same filters as the JSON list", async () => {
+    const jsonRes = await get("/api/identities?kind=SERVICE_ACCOUNT");
+    const csvRes = await get("/api/identities?kind=SERVICE_ACCOUNT&format=csv");
     const csvRows = csvRes.text.split("\r\n").filter(Boolean).length - 1; // minus header
     expect(csvRows).toBe(jsonRes.body.data.length);
   });
