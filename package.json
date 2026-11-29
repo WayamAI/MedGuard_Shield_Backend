@@ -30,6 +30,7 @@
     "db:demo:reset": "tsx prisma/reset-demo.ts",
     "db:e2e:reset": "tsx scripts/e2e-reset.ts",
     "setup": "tsx scripts/setup.ts",
+    "demo:presentation:reset": "tsx scripts/demo-presentation-reset.ts",
     "perf:smoke": "set -a && . ./.env && set +a && k6 run scripts/k6/smoke.js"
   },
   "engines": {

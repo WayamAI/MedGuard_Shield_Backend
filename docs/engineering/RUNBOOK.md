@@ -73,7 +73,24 @@ the `audit_delete_by_database_name` migration) — `medguard_dev` can't be
 wiped clean this way, so the presentation database is a separate one,
 `medguard_demo`, seeded fresh with the Meridian story.
 
-One-time setup, if `medguard_demo` doesn't exist yet or needs a clean reset:
+**To wipe it back to a known-good state before a walkthrough, use the
+dedicated command, not a manual `createdb`/seed sequence:**
+
+```sh
+DATABASE_URL="postgresql://$USER@localhost:5432/medguard_demo?schema=public" npm run demo:presentation:reset
+```
+
+It refuses to run against anything but a database named exactly
+`medguard_demo`, or with `NODE_ENV=production`. It terminates every other
+connection to that database, drops and recreates it, runs `prisma migrate
+deploy`, reseeds Meridian (with the policy links), then prints a checklist
+(audit verify, Billing Engine DB and Northwind's EXTREME bands, the policy
+links, and that the demo accounts can log in — never the password or a
+token) and the exact command to restart the server on port 4100 afterwards.
+**It cuts the running server's database connections** — restart the server
+(below) once it finishes.
+
+One-time setup only, if `medguard_demo` doesn't exist at all yet:
 
 ```sh
 createdb medguard_demo
