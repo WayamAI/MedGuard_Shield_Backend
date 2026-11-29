@@ -2,8 +2,11 @@ import { prisma } from "../lib/prisma.js";
 import { BadRequestError } from "../lib/errors.js";
 import { scope, type TenantContext } from "../lib/tenant.js";
 import { computeRisk } from "./riskScoring.js";
-import { parseCsv, type ParsedRow, type RowError } from "./importParsing.js";
+import { parseCsv, parseXlsx, type ParsedRow, type RowError } from "./importParsing.js";
 import type { EntitySpec, RefTarget } from "./importSpec.js";
+
+/** What the route layer hands down: CSV text, or the raw bytes of an xlsx workbook. */
+export type ImportFile = { format: "csv"; text: string } | { format: "xlsx"; buffer: Buffer };
 
 /**
  * The database half of CSV import: everything parseCsv cannot decide on its
@@ -170,6 +173,41 @@ async function existingRecordErrors(
       names.forEach((n, i) => { if (existing.has(n.toLowerCase())) clash(i, n); });
       break;
     }
+    case "identities": {
+      const existingNames = new Set(
+        (await db.identity.findMany({ where: scope(ctx), select: { displayName: true } }))
+          .map((r) => r.displayName.toLowerCase()),
+      );
+      const existingEmails = new Set(
+        (await db.identity.findMany({ where: { ...scope(ctx), email: { not: null } }, select: { email: true } }))
+          .map((r) => (r.email ?? "").toLowerCase()),
+      );
+      const seenEmails = new Map<string, number>();
+      resolved.forEach((r, i) => {
+        const name = String(r.displayName);
+        if (existingNames.has(name.toLowerCase())) { clash(i, name); return; }
+
+        const email = r.email ? String(r.email).toLowerCase() : null;
+        if (!email) return;
+        if (existingEmails.has(email)) {
+          errors.push({
+            row: rowNumbers[i] ?? 0, field: "email",
+            message: `Identity email "${email}" is already used by another identity.`,
+          });
+          return;
+        }
+        const firstSeen = seenEmails.get(email);
+        if (firstSeen !== undefined) {
+          errors.push({
+            row: rowNumbers[i] ?? 0, field: "email",
+            message: `Duplicate email "${email}" within this file — already used on row ${firstSeen}`,
+          });
+          return;
+        }
+        seenEmails.set(email, rowNumbers[i] ?? 0);
+      });
+      break;
+    }
     case "phi-types": {
       const existing = new Set(
         (await db.pHIType.findMany({ where: scope(ctx), select: { name: true } })).map((r) => r.name.toLowerCase()),
@@ -254,9 +292,9 @@ async function analyse(
   db: Db,
   ctx: TenantContext,
   spec: EntitySpec,
-  text: string,
+  file: ImportFile,
 ): Promise<{ report: ImportReport; insertable: Record<string, unknown>[] }> {
-  const parsed = parseCsv(spec, text);
+  const parsed = file.format === "csv" ? parseCsv(spec, file.text) : await parseXlsx(spec, file.buffer);
 
   const empty = (errors: RowError[]): { report: ImportReport; insertable: Record<string, unknown>[] } => ({
     report: { valid: false, totalRows: parsed.totalRows, errors: errors.sort(byRowThenField), preview: [] },
@@ -290,9 +328,9 @@ async function analyse(
 export async function validateImport(
   ctx: TenantContext,
   spec: EntitySpec,
-  text: string,
+  file: ImportFile,
 ): Promise<ImportReport> {
-  const { report } = await analyse(prisma, ctx, spec, text);
+  const { report } = await analyse(prisma, ctx, spec, file);
   return report;
 }
 
@@ -316,6 +354,8 @@ async function insertRows(
       return (await db.asset.createMany({ data: scoped as never })).count;
     case "phi-types":
       return (await db.pHIType.createMany({ data: scoped as never })).count;
+    case "identities":
+      return (await db.identity.createMany({ data: scoped as never })).count;
     case "vendors":
       return (await db.vendor.createMany({ data: scoped as never })).count;
     case "data-flows":
@@ -374,10 +414,10 @@ export type ImportResult = ImportReport & { imported: number };
 export async function runImport(
   ctx: TenantContext,
   spec: EntitySpec,
-  text: string,
+  file: ImportFile,
 ): Promise<ImportResult> {
   return prisma.$transaction(async (tx) => {
-    const { report, insertable } = await analyse(tx as unknown as Db, ctx, spec, text);
+    const { report, insertable } = await analyse(tx as unknown as Db, ctx, spec, file);
     if (!report.valid) return { ...report, imported: 0 };
 
     const imported = await insertRows(tx as unknown as Db, ctx, spec, insertable);

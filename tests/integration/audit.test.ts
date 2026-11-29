@@ -2,8 +2,9 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../src/app.js";
 import { prisma } from "../../src/lib/prisma.js";
-import { seedFixture, tokenFor, type Fixture } from "../helpers.js";
-import { diffFields, sanitiseMetadata } from "../../src/services/auditService.js";
+import { contextFor, seedFixture, tokenFor, type Fixture } from "../helpers.js";
+import { diffFields, recordAudit, sanitiseMetadata } from "../../src/services/auditService.js";
+import { verifyAuditChain } from "../../src/services/auditQueryService.js";
 
 /**
  * The audit trail.
@@ -282,6 +283,39 @@ describe("metadata sanitisation", () => {
   it("returns undefined rather than an empty object", () => {
     expect(sanitiseMetadata({})).toBeUndefined();
     expect(sanitiseMetadata(null)).toBeUndefined();
+  });
+});
+
+describe("GET /api/audit/verify", () => {
+  it("is intact on a freshly seeded chain", async () => {
+    const res = await request(app)
+      .get("/api/audit/verify")
+      .set("Authorization", `Bearer ${admin}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ intact: true, firstBrokenId: null });
+    expect(res.body.data.checked).toBeGreaterThan(0);
+  });
+
+  /**
+   * Regression test for a chain fork: two writes for the same org that read
+   * the chain head at the same moment both computed `prevHash` from the same
+   * row, so the second insert pointed at the wrong predecessor. The fix
+   * serialises the read+insert with a per-org advisory lock -- this fires
+   * enough concurrent audited writes that the race would show up immediately
+   * without it.
+   */
+  it("stays intact under concurrent audited writes to the same chain", async () => {
+    const ctx = contextFor(ids);
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        recordAudit(ctx, { action: "ASSET_CREATED", entityType: "Asset", entityId: i, metadata: { i } }),
+      ),
+    );
+
+    const result = await verifyAuditChain(ctx);
+    expect(result.intact).toBe(true);
+    expect(result.firstBrokenId).toBeNull();
   });
 });
 

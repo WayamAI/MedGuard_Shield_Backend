@@ -1,0 +1,16 @@
+assetName,likelihood,impact,exposure,controlGap
+Genomics Sequencing Store,4,5,5,5
+Claims Reconciliation DB,4,4,4,5
+Telehealth Video Gateway,4,4,4,1
+Mental Health Case Notes,3,5,3,4
+Nurse Scheduling Portal,2,1,1,1
+Oncology Treatment Planner,1,3,2,1
+Pharmacy Dispensing System,4,4,3,4
+Cardiology Results Viewer,2,3,2,2
+Radiology Reporting DB,3,4,3,3
+Blood Bank Inventory System,2,2,1,2
+Maternity Records Store,1,2,2,1
+Research Data Warehouse,3,5,4,3
+Emergency Triage Tablet Fleet,3,2,3,4
+Dialysis Unit Monitor Hub,3,2,4,4
+Patient Feedback Survey Tool,2,1,3,2

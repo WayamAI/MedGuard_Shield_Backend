@@ -1,5 +1,6 @@
 import type { Request } from "express";
-import type { AuditAction, AuditResult } from "../generated/prisma/client.js";
+import { createHash } from "node:crypto";
+import type { AuditAction, AuditResult, Prisma } from "../generated/prisma/client.js";
 import { prisma } from "../lib/prisma.js";
 import type { TenantContext } from "../lib/tenant.js";
 
@@ -21,9 +22,19 @@ import type { TenantContext } from "../lib/tenant.js";
  */
 
 /** Minimal shape both `prisma` and a `$transaction` client satisfy. */
-type AuditDb = { auditEvent: { create: (args: { data: AuditRow }) => Promise<unknown> } };
+type AuditDb = {
+  auditEvent: {
+    create: (args: { data: AuditRow & { createdAt: Date; prevHash: string; hash: string } }) => Promise<unknown>;
+    findFirst: (args: {
+      where: { organizationId: number | null };
+      orderBy: { id: "desc" };
+      select: { hash: true };
+    }) => Promise<{ hash: string | null } | null>;
+  };
+  $executeRaw: Prisma.TransactionClient["$executeRaw"];
+};
 
-type AuditRow = {
+export type AuditRow = {
   organizationId: number | null;
   actorUserId: number | null;
   actorEmail: string | null;
@@ -93,6 +104,15 @@ export type AuditInput = {
   metadata?: unknown;
   /** Request, purely for IP and user agent. Never read for auth. */
   req?: Request;
+  /**
+   * Overrides the row's timestamp at insert time — the only way to backdate
+   * one now that the table is enforced append-only (see the
+   * `add_audit_immutability` migration): there is no longer a second UPDATE
+   * step to do it after the fact. Used by `prisma/seed-demo.ts` to make a
+   * freshly-seeded trail read as history rather than a burst of activity at
+   * seed time; no application code should otherwise need this.
+   */
+  createdAt?: Date;
 };
 
 /** Truncated because a hostile client controls it and the column is unbounded. */
@@ -111,24 +131,96 @@ function ipOf(req: Request | undefined): string | null {
  * Pass `db` as the surrounding `$transaction` client whenever one exists, so
  * the audit row cannot survive a rolled-back change or vice versa.
  */
+/**
+ * Recursively sorts object keys so the hash input doesn't depend on
+ * insertion order. Needed because `metadata` round-trips through Postgres
+ * `jsonb`, which re-orders object keys on storage (by key length, then
+ * lexicographically) independently of the order the row was built in — so
+ * re-serialising the DB value with plain `JSON.stringify` after a read
+ * produces different bytes than the write path produced, and `verify` sees
+ * a false break at every row that carries metadata. Array order is left
+ * alone: jsonb preserves it, and it's meaningful here.
+ */
+function canonicalizeJson(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJson);
+  if (value !== null && typeof value === "object") {
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      sorted[key] = canonicalizeJson((value as Record<string, unknown>)[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+/** Per-organisation lock key for `pg_advisory_xact_lock`. `null` (auth events with no org) gets its own key. */
+function auditLockKey(organizationId: number | null): bigint {
+  return BigInt(organizationId ?? -1);
+}
+
+/** Shared with `verifyAuditChain` in auditQueryService.ts, so both sides hash identically. */
+export function computeRowHash(prevHash: string, row: AuditRow, createdAt: Date): string {
+  const content = JSON.stringify({
+    ...row,
+    metadata: canonicalizeJson(row.metadata),
+    createdAt: createdAt.toISOString(),
+  });
+  return createHash("sha256").update(prevHash + content).digest("hex");
+}
+
+async function nextHash(db: AuditDb, organizationId: number | null, row: AuditRow, createdAt: Date) {
+  const previous = await db.auditEvent.findFirst({
+    where: { organizationId },
+    orderBy: { id: "desc" },
+    select: { hash: true },
+  });
+  const prevHash = previous?.hash ?? "";
+  return { prevHash, hash: computeRowHash(prevHash, row, createdAt) };
+}
+
+/**
+ * Serialises the read-prevHash + insert against concurrent writers for the
+ * same chain (same `organizationId`). Without this, two writes that read the
+ * chain head at the same time both compute `prevHash` from the same row and
+ * fork the chain — the second insert's `prevHash` points at the wrong
+ * predecessor, which `verify` reports as tampering even though nothing was
+ * altered. `pg_advisory_xact_lock` serialises them and releases automatically
+ * at transaction end, so callers never need to remember to unlock.
+ */
+async function withAuditLock<T>(
+  db: AuditDb,
+  organizationId: number | null,
+  fn: (tx: AuditDb) => Promise<T>,
+): Promise<T> {
+  if ((db as unknown) === (prisma as unknown)) {
+    return prisma.$transaction((tx) => withAuditLock(tx as unknown as AuditDb, organizationId, fn));
+  }
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(${auditLockKey(organizationId)})`;
+  return fn(db);
+}
+
 export async function recordAudit(
   ctx: TenantContext,
   input: AuditInput,
   db: AuditDb = prisma,
 ): Promise<void> {
-  await db.auditEvent.create({
-    data: {
-      organizationId: ctx.organizationId,
-      actorUserId: ctx.userId,
-      actorEmail: ctx.email,
-      action: input.action,
-      entityType: input.entityType ?? null,
-      entityId: input.entityId ?? null,
-      result: input.result ?? "SUCCESS",
-      metadata: sanitiseMetadata(input.metadata),
-      ip: ipOf(input.req),
-      userAgent: userAgentOf(input.req),
-    },
+  const row: AuditRow = {
+    organizationId: ctx.organizationId,
+    actorUserId: ctx.userId,
+    actorEmail: ctx.email,
+    action: input.action,
+    entityType: input.entityType ?? null,
+    entityId: input.entityId ?? null,
+    result: input.result ?? "SUCCESS",
+    metadata: sanitiseMetadata(input.metadata),
+    ip: ipOf(input.req),
+    userAgent: userAgentOf(input.req),
+  };
+  const createdAt = input.createdAt ?? new Date();
+
+  await withAuditLock(db, ctx.organizationId, async (tx) => {
+    const { prevHash, hash } = await nextHash(tx, ctx.organizationId, row, createdAt);
+    await tx.auditEvent.create({ data: { ...row, createdAt, prevHash, hash } });
   });
 }
 
@@ -151,19 +243,24 @@ export async function recordAuthEvent(input: {
   metadata?: unknown;
   req?: Request;
 }): Promise<void> {
-  await prisma.auditEvent.create({
-    data: {
-      organizationId: input.organizationId ?? null,
-      actorUserId: input.actorUserId ?? null,
-      actorEmail: input.actorEmail,
-      action: input.action,
-      entityType: "User",
-      entityId: input.actorUserId ?? null,
-      result: input.result ?? "SUCCESS",
-      metadata: sanitiseMetadata(input.metadata),
-      ip: ipOf(input.req),
-      userAgent: userAgentOf(input.req),
-    },
+  const organizationId = input.organizationId ?? null;
+  const row: AuditRow = {
+    organizationId,
+    actorUserId: input.actorUserId ?? null,
+    actorEmail: input.actorEmail,
+    action: input.action,
+    entityType: "User",
+    entityId: input.actorUserId ?? null,
+    result: input.result ?? "SUCCESS",
+    metadata: sanitiseMetadata(input.metadata),
+    ip: ipOf(input.req),
+    userAgent: userAgentOf(input.req),
+  };
+  const createdAt = new Date();
+
+  await withAuditLock(prisma, organizationId, async (tx) => {
+    const { prevHash, hash } = await nextHash(tx, organizationId, row, createdAt);
+    await tx.auditEvent.create({ data: { ...row, createdAt, prevHash, hash } });
   });
 }
 

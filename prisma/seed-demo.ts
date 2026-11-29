@@ -219,12 +219,19 @@ const CONTROLS = [
   { key: "backup", name: "Backup & Recovery", description: "Daily encrypted backups with a tested quarterly restore.", category: "RESILIENCE", status: "NOT_IMPLEMENTED", effectiveness: "NOT_ASSESSED", owner: "Samuel Adeyemi", frameworkRef: "HIPAA 164.308(a)(7)", reviewedDaysAgo: null, assets: [] },
 ] as const;
 
+// documentUrl maps each policy to the best-matching doc from the same fixed
+// 6-doc set B3 supplied for Meridian (no separate set exists for this org):
+// Access Control -> POL-AC-001, PHI Encryption -> POL-EN-002, Vendor Risk
+// Management -> POL-TP-003, Incident Response -> POL-IR-006 (direct name
+// match). Data Retention has no good match among the 6 and is left null —
+// reached through the org's policyLibraryUrl instead, same as POL-BR-005 and
+// POL-AL-004 are for Meridian.
 const POLICIES = [
-  { name: "Access Control Policy", description: "How access to systems holding PHI is requested, approved, reviewed and revoked.", status: "ACTIVE", owner: "Priya Raman", evidenceRef: "policies/access-control-v4.pdf", reviewInDays: 60, controls: ["mfa", "least-priv", "access-review"] },
-  { name: "PHI Encryption Policy", description: "Required encryption for PHI at rest and in transit, and key management responsibilities.", status: "ACTIVE", owner: "Samuel Adeyemi", evidenceRef: "policies/encryption-v3.pdf", reviewInDays: 130, controls: ["enc-rest", "enc-transit"] },
-  { name: "Vendor Risk Management Policy", description: "Due diligence, BAA execution and reassessment cadence for vendors that touch PHI.", status: "UNDER_REVIEW", owner: "Priya Raman", evidenceRef: null, reviewInDays: -21, controls: ["vendor-baa"] },
-  { name: "Incident Response Policy", description: "Detection, triage, containment and notification duties following a suspected breach.", status: "ACTIVE", owner: "Samuel Adeyemi", evidenceRef: "policies/incident-response-v2.pdf", reviewInDays: 90, controls: ["logging"] },
-  { name: "Data Retention Policy", description: "Retention periods for each PHI category, and the disposal method for each.", status: "DRAFT", owner: "Priya Raman", evidenceRef: null, reviewInDays: null, controls: ["backup"] },
+  { name: "Access Control Policy", description: "How access to systems holding PHI is requested, approved, reviewed and revoked.", status: "ACTIVE", owner: "Priya Raman", evidenceRef: "policies/access-control-v4.pdf", documentUrl: "https://docs.google.com/document/d/1ZkIDacSbzg_OuGcaXmh23qDt8HqUHm84ADm6XT3UcFw/edit", reviewInDays: 60, controls: ["mfa", "least-priv", "access-review"] },
+  { name: "PHI Encryption Policy", description: "Required encryption for PHI at rest and in transit, and key management responsibilities.", status: "ACTIVE", owner: "Samuel Adeyemi", evidenceRef: "policies/encryption-v3.pdf", documentUrl: "https://docs.google.com/document/d/1BRFx8ynfR385LSsm7CcmI8vzEGgugurNRByscgh4wCg/edit", reviewInDays: 130, controls: ["enc-rest", "enc-transit"] },
+  { name: "Vendor Risk Management Policy", description: "Due diligence, BAA execution and reassessment cadence for vendors that touch PHI.", status: "UNDER_REVIEW", owner: "Priya Raman", evidenceRef: null, documentUrl: "https://docs.google.com/document/d/14CCrL4HBFEU4wCM33yp_qCrXVZx3o_LdBsj9qaVD8l4/edit", reviewInDays: -21, controls: ["vendor-baa"] },
+  { name: "Incident Response Policy", description: "Detection, triage, containment and notification duties following a suspected breach.", status: "ACTIVE", owner: "Samuel Adeyemi", evidenceRef: "policies/incident-response-v2.pdf", documentUrl: "https://docs.google.com/document/d/1lPvJzNjm3WXO9bC8PG601ELe9WjGYpFJWtU-FRRVoRs/edit", reviewInDays: 90, controls: ["logging"] },
+  { name: "Data Retention Policy", description: "Retention periods for each PHI category, and the disposal method for each.", status: "DRAFT", owner: "Priya Raman", evidenceRef: null, documentUrl: null, reviewInDays: null, controls: ["backup"] },
 ] as const;
 
 /**
@@ -390,29 +397,12 @@ async function ensureAudit(
     entityType: input.entityType,
     entityId: input.entityId,
     metadata: input.metadata,
+    // Backdated at insert time -- the table is append-only now (see
+    // add_audit_immutability), so there is no second UPDATE step available
+    // to do this afterward. Set here instead, so the seeded trail still
+    // reads as history rather than a burst of activity at seed time.
+    createdAt: input.createdAt,
   });
-
-  // recordAudit stamps createdAt with now(). Backdating historical entries is
-  // a separate update so the trail reads as a history rather than as a burst
-  // of activity at seed time.
-  if (input.createdAt) {
-    const row = await prisma.auditEvent.findFirst({
-      where: {
-        organizationId: ctx.organizationId,
-        action: input.action,
-        entityType: input.entityType,
-        entityId: input.entityId,
-      },
-      orderBy: { id: "desc" },
-      select: { id: true },
-    });
-    if (row) {
-      await prisma.auditEvent.update({
-        where: { id: row.id },
-        data: { createdAt: input.createdAt },
-      });
-    }
-  }
 
   bump(created, "auditEvents");
   return true;
@@ -425,6 +415,17 @@ export async function seedDemo(options: { quiet?: boolean } = {}): Promise<SeedS
   const log = (...args: unknown[]) => {
     if (!options.quiet) console.log(...args);
   };
+
+  // Demo accounts use a shared, low-entropy password by design (it's read off
+  // a slide during a walkthrough). That is only acceptable in a demo/dev
+  // database, so refuse outright in production rather than trust the caller
+  // to remember not to run this there.
+  if (process.env.NODE_ENV === "production" && process.env.DEMO_SEED_ALLOW_PRODUCTION !== "yes") {
+    throw new Error(
+      "Refusing to seed demo users with NODE_ENV=production. " +
+      "Set DEMO_SEED_ALLOW_PRODUCTION=yes if that is genuinely what you want.",
+    );
+  }
 
   const password = process.env.DEMO_USER_PASSWORD;
   if (!password) {
@@ -440,9 +441,14 @@ export async function seedDemo(options: { quiet?: boolean } = {}): Promise<SeedS
   log("[demo-seed] non-destructive: no truncate, no delete, upserts only");
 
   // ── organisation ──────────────────────────────────────────────────────
+  // No separate policy library exists for this fictional org; reusing
+  // Meridian's demo folder is a deliberate demo-data choice, not a real
+  // distinct resource.
+  const POLICY_LIBRARY_URL = "https://drive.google.com/drive/folders/1YzQpFypotEa4FhfdyfqGwE13i5pchtcV";
   const existingOrg = await prisma.organization.findUnique({ where: { slug: ORG_SLUG } });
   const org = existingOrg
-    ?? (await prisma.organization.create({ data: { name: ORG_NAME, slug: ORG_SLUG } }));
+    ? await prisma.organization.update({ where: { id: existingOrg.id }, data: { policyLibraryUrl: POLICY_LIBRARY_URL } })
+    : await prisma.organization.create({ data: { name: ORG_NAME, slug: ORG_SLUG, policyLibraryUrl: POLICY_LIBRARY_URL } });
   bump(existingOrg ? reused : created, "organization");
   const organizationId = org.id;
 
@@ -661,10 +667,13 @@ export async function seedDemo(options: { quiet?: boolean } = {}): Promise<SeedS
     });
     const row = await prisma.policy.upsert({
       where: { organizationId_name: { organizationId, name: p.name } },
-      update: {},
+      // Narrow, deliberate exception to this file's update:{} convention:
+      // setting documentUrl to the same fixed value on every run is itself
+      // idempotent, and is how an org seeded before B3 gets backfilled.
+      update: { documentUrl: p.documentUrl },
       create: {
         organizationId, name: p.name, description: p.description, status: p.status,
-        owner: p.owner, evidenceRef: p.evidenceRef,
+        owner: p.owner, evidenceRef: p.evidenceRef, documentUrl: p.documentUrl,
         reviewDueAt: p.reviewInDays === null ? null : daysAhead(p.reviewInDays),
       },
     });
@@ -833,20 +842,24 @@ export async function seedDemo(options: { quiet?: boolean } = {}): Promise<SeedS
     log(`  ${k.padEnd(21)}  ${String(created[k] ?? 0).padStart(7)}   ${String(reused[k] ?? 0).padStart(15)}`);
   }
 
-  const totals = await prisma.$transaction([
-    prisma.asset.count({ where: { organizationId } }),
-    prisma.vendor.count({ where: { organizationId } }),
-    prisma.control.count({ where: { organizationId } }),
-    prisma.policy.count({ where: { organizationId } }),
-    prisma.remediation.count({ where: { organizationId } }),
-    prisma.riskHistory.count({ where: { organizationId } }),
-    prisma.auditEvent.count({ where: { organizationId } }),
-  ]);
+  // Plain sequential reads, not a transaction: this is a final reporting
+  // count with no atomicity requirement (everything it counts was already
+  // committed above), so each call can take its own pooled connection
+  // instead of sharing one -- the batch-array `$transaction([...])` form
+  // was the actual source of the "client.query() already executing"
+  // deprecation warning seen under test, reproducible only in that shape.
+  const assetTotal = await prisma.asset.count({ where: { organizationId } });
+  const vendorTotal = await prisma.vendor.count({ where: { organizationId } });
+  const controlTotal = await prisma.control.count({ where: { organizationId } });
+  const policyTotal = await prisma.policy.count({ where: { organizationId } });
+  const remediationTotal = await prisma.remediation.count({ where: { organizationId } });
+  const riskHistoryTotal = await prisma.riskHistory.count({ where: { organizationId } });
+  const auditEventTotal = await prisma.auditEvent.count({ where: { organizationId } });
   log(
     `\n[demo-seed] org ${organizationId} now holds: ` +
-    `${totals[0]} assets, ${totals[1]} vendors, ${totals[2]} controls, ` +
-    `${totals[3]} policies, ${totals[4]} remediations, ` +
-    `${totals[5]} risk-history entries, ${totals[6]} audit events.`,
+    `${assetTotal} assets, ${vendorTotal} vendors, ${controlTotal} controls, ` +
+    `${policyTotal} policies, ${remediationTotal} remediations, ` +
+    `${riskHistoryTotal} risk-history entries, ${auditEventTotal} audit events.`,
   );
   log(
     `[demo-seed] sign in as admin@${ORG_SLUG}.invalid / analyst@${ORG_SLUG}.invalid ` +

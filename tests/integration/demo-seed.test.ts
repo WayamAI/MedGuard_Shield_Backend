@@ -272,6 +272,17 @@ describe("the seeded estate is coherent", () => {
     expect(grants.some((g) => g.level !== "READ" && g.asset.phiVolume > 50_000)).toBe(true);
   });
 
+  it("gives 4 of the 5 policies a documentUrl and the org a policyLibraryUrl", async () => {
+    const policies = await prisma.policy.findMany({ select: { name: true, documentUrl: true } });
+    const withDoc = policies.filter((p) => p.documentUrl !== null);
+    expect(withDoc).toHaveLength(4);
+    for (const p of withDoc) expect(p.documentUrl).toMatch(/^https:\/\/docs\.google\.com\//);
+    expect(policies.find((p) => p.name === "Data Retention Policy")?.documentUrl).toBeNull();
+
+    const org = await prisma.organization.findUnique({ where: { slug: "drishti-demo" } });
+    expect(org?.policyLibraryUrl).toBe("https://drive.google.com/drive/folders/1YzQpFypotEa4FhfdyfqGwE13i5pchtcV");
+  });
+
   it("serves the whole estate through the API", async () => {
     const login = await request(app)
       .post("/api/auth/login")
@@ -303,5 +314,29 @@ describe("the seeded estate is coherent", () => {
     }
 
     expect(lines.join("\n")).not.toContain(SEED_PASSWORD);
+  });
+});
+
+describe("production safety", () => {
+  it("refuses to run with NODE_ENV=production", async () => {
+    const original = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      await expect(seedDemo()).rejects.toThrow(/Refusing to seed demo users with NODE_ENV=production/);
+    } finally {
+      process.env.NODE_ENV = original;
+    }
+  });
+
+  it("runs with NODE_ENV=production only when explicitly overridden", async () => {
+    const original = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    process.env.DEMO_SEED_ALLOW_PRODUCTION = "yes";
+    try {
+      await expect(seedDemo()).resolves.toBeDefined();
+    } finally {
+      process.env.NODE_ENV = original;
+      delete process.env.DEMO_SEED_ALLOW_PRODUCTION;
+    }
   });
 });

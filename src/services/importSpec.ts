@@ -17,6 +17,8 @@ export const BAA_STATUSES = ["SIGNED", "PENDING", "EXPIRED", "MISSING"] as const
 export const ACCESS_LEVELS = ["READ", "WRITE", "ADMIN"] as const;
 export const THREAT_SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
 export const THREAT_STATUSES = ["OPEN", "INVESTIGATING", "RESOLVED", "FALSE_POSITIVE"] as const;
+export const IDENTITY_KINDS = ["USER", "SERVICE_ACCOUNT"] as const;
+export const IDENTITY_ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
 
 /** What a cell is coerced to before it ever reaches Prisma. */
 export type ColumnType = "string" | "int" | "boolean" | "date" | "enum";
@@ -94,6 +96,36 @@ const PHI_TYPES: EntitySpec = {
       description: "Unique PHI category name.", example: "Clinical" },
     { column: "sensitivity", field: "sensitivity", type: "enum", required: true, values: SENSITIVITIES,
       description: "Sensitivity tier.", example: "HIGH" },
+  ],
+};
+
+/**
+ * The people and service accounts access grants are written against.
+ * Distinct from `User` (who can log into Drishti) -- most identities never
+ * do. `displayName` and `email` each carry their own `@@unique` per
+ * organisation, so both get a duplicate check, not just the natural key.
+ */
+const IDENTITIES: EntitySpec = {
+  slug: "identities",
+  label: "Identities",
+  model: "Identity",
+  naturalKey: ["displayName"],
+  naturalKeyLabel: "display name",
+  columns: [
+    { column: "displayName", field: "displayName", type: "string", required: true, maxLength: 120,
+      description: "Unique display name.", example: "Grace Okafor" },
+    { column: "email", field: "email", type: "string", required: false, maxLength: 160,
+      description: "Unique if given. Blank for shared or service accounts.", example: "grace.okafor@example.com" },
+    { column: "kind", field: "kind", type: "enum", required: false, values: IDENTITY_KINDS,
+      description: "USER or SERVICE_ACCOUNT. Defaults to USER.", example: "USER" },
+    { column: "department", field: "department", type: "string", required: false, maxLength: 120,
+      description: "Department or team.", example: "Nursing" },
+    { column: "role", field: "role", type: "enum", required: false, values: IDENTITY_ROLES,
+      description: "ADMIN, ANALYST or VIEWER. Defaults to VIEWER. Unrelated to Drishti login permissions.", example: "ANALYST" },
+    { column: "active", field: "active", type: "boolean", required: false,
+      description: "Still with the organisation. Defaults to true.", example: "true" },
+    { column: "mfaEnabled", field: "mfaEnabled", type: "boolean", required: false,
+      description: "MFA enrolled. Defaults to false.", example: "true" },
   ],
 };
 
@@ -212,7 +244,7 @@ const RISKS: EntitySpec = {
 };
 
 export const ENTITY_SPECS: readonly EntitySpec[] = [
-  ASSETS, PHI_TYPES, DATA_FLOWS, VENDORS, ACCESS_GRANTS, THREATS, RISKS,
+  ASSETS, PHI_TYPES, IDENTITIES, DATA_FLOWS, VENDORS, ACCESS_GRANTS, THREATS, RISKS,
 ];
 
 export const ENTITY_SLUGS: readonly string[] = ENTITY_SPECS.map((e) => e.slug);
