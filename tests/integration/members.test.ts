@@ -158,6 +158,10 @@ describe("MFA", () => {
     const code = await generate({ secret });
     const res = await request(app).post("/api/auth/login").send({ email: "viewer@test.local", password: TEST_PASSWORD, mfaCode: code });
     expect(res.status).toBe(200);
+    expect(res.body.data.user.mfaEnabled).toBe(true);
+
+    const me = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${res.body.data.token}`);
+    expect(me.body.data.mfaEnabled).toBe(true);
   });
 
   it("logs in once with a recovery code, then refuses to reuse it", async () => {

@@ -48,7 +48,7 @@ describe("POST /api/auth/login", () => {
     expect(res.status).toBe(200);
     expect(typeof res.body.data.token).toBe("string");
     expect(res.body.data.expiresIn).toBe(3600);
-    expect(res.body.data.user).toMatchObject({ email: "admin@test.local", role: "ADMIN" });
+    expect(res.body.data.user).toMatchObject({ email: "admin@test.local", role: "ADMIN", mfaEnabled: false });
   });
 
   it("sets only the refresh token as an httpOnly cookie, never the access token", async () => {
@@ -109,7 +109,7 @@ describe("GET /api/auth/me", () => {
     const res = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`);
 
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ email: "analyst@test.local", role: "ANALYST" });
+    expect(res.body.data).toMatchObject({ email: "analyst@test.local", role: "ANALYST", mfaEnabled: false });
   });
 
   /**

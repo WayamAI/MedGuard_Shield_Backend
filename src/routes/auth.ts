@@ -217,7 +217,8 @@ authRouter.post("/logout-all", requireAuth, async (req, res, next) => {
 authRouter.get("/me", requireAuth, async (req, res, next) => {
   try {
     const ctx = ctxOf(req);
-    const [organization, memberships] = await Promise.all([
+    const [user, organization, memberships] = await Promise.all([
+      prisma.user.findUnique({ where: { id: ctx.userId }, select: { mfaEnabled: true } }),
       prisma.organization.findUnique({
         where: { id: ctx.organizationId },
         select: { id: true, name: true, slug: true },
@@ -234,6 +235,7 @@ authRouter.get("/me", requireAuth, async (req, res, next) => {
       email: ctx.email,
       role: ctx.role,
       organizationId: ctx.organizationId,
+      mfaEnabled: user?.mfaEnabled ?? false,
       organization,
       memberships: memberships.map((m) => ({
         organizationId: m.organizationId,

@@ -38,6 +38,14 @@ export type AuthUser = {
   organizationId: number;
 };
 
+/**
+ * `AuthUser` plus `mfaEnabled`, for the HTTP response only. Kept out of
+ * `AuthUser` itself because that type doubles as the JWT payload
+ * (`signAccessToken`), and MFA state can change within the token's lifetime —
+ * it must be read fresh on every request, not trusted from a 1-hour-old token.
+ */
+export type SessionUser = AuthUser & { mfaEnabled: boolean };
+
 /** One hour. Short enough that revocation latency is bounded. */
 export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
 /** Thirty days. The session the user actually experiences. */
@@ -115,7 +123,7 @@ export type SessionResult = {
   expiresIn: number;
   refreshToken: string;
   refreshExpiresIn: number;
-  user: AuthUser;
+  user: SessionUser;
   /** Every organisation this account belongs to, for an org switcher. */
   memberships: SessionMembership[];
 };
@@ -228,7 +236,7 @@ export async function login(
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
     refreshToken,
     refreshExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
-    user: authUser,
+    user: { ...authUser, mfaEnabled: user.mfaEnabled },
     memberships,
   };
 }
@@ -271,7 +279,7 @@ export async function refreshSession(
         organizationId: stored.organizationId,
       },
     },
-    include: { user: { select: { email: true } } },
+    include: { user: { select: { email: true, mfaEnabled: true } } },
   });
 
   // Membership can be withdrawn while a refresh token is still live. The token
@@ -304,7 +312,7 @@ export async function refreshSession(
     expiresIn: ACCESS_TOKEN_TTL_SECONDS,
     refreshToken: nextToken,
     refreshExpiresIn: REFRESH_TOKEN_TTL_SECONDS,
-    user: authUser,
+    user: { ...authUser, mfaEnabled: membership.user.mfaEnabled },
     memberships: await membershipsFor(stored.userId),
   };
 }

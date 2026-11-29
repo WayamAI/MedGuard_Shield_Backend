@@ -20,11 +20,13 @@ Success (200):
     "expiresIn": 3600,
     "refreshToken": "<64-hex-char token>",
     "refreshExpiresIn": 2592000,
-    "user": { "id": 1, "email": "admin@wayam.ai", "role": "ADMIN", "organizationId": 1 },
+    "user": { "id": 1, "email": "admin@wayam.ai", "role": "ADMIN", "organizationId": 1, "mfaEnabled": false },
     "memberships": [ /* every org this account belongs to */ ]
   }
 }
 ```
+
+`GET /api/auth/me` returns the same `mfaEnabled` field (read fresh from the database on every call, not cached in the access token) alongside `id`/`email`/`role`/`organizationId`/`organization`/`memberships`. It's how a non-admin's My Account page shows MFA status without needing the ADMIN-only `/api/members` endpoint.
 
 **The access token lives in memory on the client only — never in `localStorage`, `sessionStorage`, or a cookie.** It is never set as a cookie by the server either. Every authenticated request sends it as:
 

@@ -108,12 +108,16 @@
                                 "ANALYST",
                                 "VIEWER"
                               ]
+                            },
+                            "mfaEnabled": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "id",
                             "email",
-                            "role"
+                            "role",
+                            "mfaEnabled"
                           ],
                           "additionalProperties": {}
                         },
@@ -218,12 +222,16 @@
                                 "ANALYST",
                                 "VIEWER"
                               ]
+                            },
+                            "mfaEnabled": {
+                              "type": "boolean"
                             }
                           },
                           "required": [
                             "id",
                             "email",
-                            "role"
+                            "role",
+                            "mfaEnabled"
                           ],
                           "additionalProperties": {}
                         },
@@ -419,12 +427,16 @@
                             "ANALYST",
                             "VIEWER"
                           ]
+                        },
+                        "mfaEnabled": {
+                          "type": "boolean"
                         }
                       },
                       "required": [
                         "id",
                         "email",
-                        "role"
+                        "role",
+                        "mfaEnabled"
                       ],
                       "additionalProperties": {}
                     }

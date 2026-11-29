@@ -818,13 +818,13 @@ export const sessionBodySchema = z.object({
   expiresIn: z.number().int(),
   refreshToken: z.string(),
   refreshExpiresIn: z.number().int(),
-  user: z.object({ id: z.number().int(), email: z.string(), role }).catchall(z.unknown()),
+  user: z.object({ id: z.number().int(), email: z.string(), role, mfaEnabled: z.boolean() }).catchall(z.unknown()),
   memberships: z.array(z.record(z.string(), z.unknown())),
 });
 export const loginResponseSchema = dataEnvelope(sessionBodySchema);
 
 export const currentUserResponseSchema = dataEnvelope(
-  z.object({ id: z.number().int(), email: z.string(), role }).catchall(z.unknown()),
+  z.object({ id: z.number().int(), email: z.string(), role, mfaEnabled: z.boolean() }).catchall(z.unknown()),
 );
 
 export const okResponseSchema = dataEnvelope(z.object({ ok: z.boolean() }).catchall(z.unknown()));
