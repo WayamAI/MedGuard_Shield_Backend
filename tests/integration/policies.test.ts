@@ -172,6 +172,69 @@ describe("policies", () => {
     expect(res.status).toBe(404);
   });
 
+  it("accepts a Google Docs documentUrl on create and update, and returns it from list/detail", async () => {
+    const created = await request(app).post("/api/policies").set(auth(admin)).send({
+      name: "Document-Linked Policy", description: "Has a doc",
+      documentUrl: "https://docs.google.com/document/d/abc/edit",
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.data.documentUrl).toBe("https://docs.google.com/document/d/abc/edit");
+
+    const detail = await request(app).get(`/api/policies/${created.body.data.id}`).set(auth(viewer));
+    expect(detail.body.data.documentUrl).toBe("https://docs.google.com/document/d/abc/edit");
+
+    const list = await request(app).get("/api/policies").set(auth(viewer));
+    expect(list.body.data[0].documentUrl).toBe("https://docs.google.com/document/d/abc/edit");
+
+    const updated = await request(app).patch(`/api/policies/${created.body.data.id}`).set(auth(admin))
+      .send({ documentUrl: "https://drive.google.com/drive/folders/xyz" });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.documentUrl).toBe("https://drive.google.com/drive/folders/xyz");
+
+    const cleared = await request(app).patch(`/api/policies/${created.body.data.id}`).set(auth(admin))
+      .send({ documentUrl: "" });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.data.documentUrl).toBeNull();
+  });
+
+  it("rejects a non-Google-Docs documentUrl with a 400 naming the allow-list", async () => {
+    const res = await request(app).post("/api/policies").set(auth(admin)).send({
+      name: "Bad Link Policy", description: "x", documentUrl: "https://evil.example.com/doc",
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details.some((d: { message: string }) => /google/i.test(d.message))).toBe(true);
+    expect(await prisma.policy.findFirst({ where: { name: "Bad Link Policy" } })).toBeNull();
+  });
+
+  it("refuses VIEWER changing documentUrl, same as any other policy field", async () => {
+    const policy = await request(app).post("/api/policies").set(auth(admin))
+      .send({ name: "Viewer-Guarded Policy", description: "x" });
+
+    const res = await request(app).patch(`/api/policies/${policy.body.data.id}`).set(auth(viewer))
+      .send({ documentUrl: "https://docs.google.com/document/d/abc/edit" });
+    expect(res.status).toBe(403);
+    expect(await prisma.policy.findUnique({ where: { id: policy.body.data.id } })).toMatchObject({ documentUrl: null });
+  });
+
+  it("audits a documentUrl change as an old -> new value", async () => {
+    const policy = await request(app).post("/api/policies").set(auth(admin)).send({
+      name: "Audited Document Policy", description: "x",
+      documentUrl: "https://docs.google.com/document/d/old/edit",
+    });
+    await request(app).patch(`/api/policies/${policy.body.data.id}`).set(auth(admin))
+      .send({ documentUrl: "https://docs.google.com/document/d/new/edit" });
+
+    const event = await prisma.auditEvent.findFirst({
+      where: { entityType: "Policy", entityId: policy.body.data.id, action: "POLICY_UPDATED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(event?.metadata).toMatchObject({
+      changes: {
+        documentUrl: { from: "https://docs.google.com/document/d/old/edit", to: "https://docs.google.com/document/d/new/edit" },
+      },
+    });
+  });
+
   it("is audited: create, update, archive and link/unlink each record a history entry", async () => {
     const policy = await request(app).post("/api/policies").set(auth(admin))
       .send({ name: "Audited Policy", description: "Covers audit trail" });

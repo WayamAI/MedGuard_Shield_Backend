@@ -272,6 +272,17 @@ describe("the seeded estate is coherent", () => {
     expect(grants.some((g) => g.level !== "READ" && g.asset.phiVolume > 50_000)).toBe(true);
   });
 
+  it("gives 4 of the 5 policies a documentUrl and the org a policyLibraryUrl", async () => {
+    const policies = await prisma.policy.findMany({ select: { name: true, documentUrl: true } });
+    const withDoc = policies.filter((p) => p.documentUrl !== null);
+    expect(withDoc).toHaveLength(4);
+    for (const p of withDoc) expect(p.documentUrl).toMatch(/^https:\/\/docs\.google\.com\//);
+    expect(policies.find((p) => p.name === "Data Retention Policy")?.documentUrl).toBeNull();
+
+    const org = await prisma.organization.findUnique({ where: { slug: "drishti-demo" } });
+    expect(org?.policyLibraryUrl).toBe("https://drive.google.com/drive/folders/1YzQpFypotEa4FhfdyfqGwE13i5pchtcV");
+  });
+
   it("serves the whole estate through the API", async () => {
     const login = await request(app)
       .post("/api/auth/login")

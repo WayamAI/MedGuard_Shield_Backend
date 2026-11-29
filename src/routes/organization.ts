@@ -8,6 +8,7 @@ import { NotFoundError } from "../lib/errors.js";
 import { recordAudit } from "../services/auditService.js";
 import { getOrgSettings, updateOrgSettings } from "../services/orgSettingsService.js";
 import { recomputeVendorRisk } from "../services/riskEngine.js";
+import { googleDocsUrlSchema } from "../lib/googleDocsUrl.js";
 
 export const organizationRouter = Router();
 
@@ -74,6 +75,7 @@ export const settingsBody = z
     accessStaleAfterDays: z.coerce.number().int().positive().optional(),
     assessmentCadenceDays: z.coerce.number().int().positive().optional(),
     mfaRequired: z.coerce.boolean().optional(),
+    policyLibraryUrl: googleDocsUrlSchema,
   })
   .refine((v) => Object.keys(v).length > 0, { message: "Provide at least one setting to update" });
 
@@ -100,11 +102,21 @@ organizationRouter.patch(
     try {
       const ctx = ctxOf(req);
       const input = settingsBody.parse(req.body);
+      const before = await getOrgSettings(ctx.organizationId);
       const updated = await updateOrgSettings(ctx, input);
 
       await recordAudit(ctx, {
         action: "SETTINGS_UPDATED", entityType: "OrganizationSettings", entityId: ctx.organizationId,
-        metadata: input, req,
+        metadata: {
+          ...input,
+          // documentUrl-shaped fields get the old -> new record policy
+          // updates already carry, on top of the flat new-value fields the
+          // other settings have always logged.
+          ...(input.policyLibraryUrl !== undefined
+            ? { policyLibraryUrlChange: { from: before.policyLibraryUrl, to: updated.policyLibraryUrl } }
+            : {}),
+        },
+        req,
       });
 
       if (input.assessmentCadenceDays !== undefined) {

@@ -267,6 +267,9 @@ model Organization {
   id        Int      @id @default(autoincrement())
   name      String   @unique
   slug      String   @unique
+  /// A link to the org's policy library (a Drive folder, usually), stored
+  /// but never fetched by the server. See googleDocsUrlSchema.
+  policyLibraryUrl String?
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
 
@@ -896,6 +899,10 @@ model Policy {
   status         PolicyStatus @default(DRAFT)
   owner          String?
   evidenceRef    String?
+  /// A link to the policy's source document, stored but never fetched by the
+  /// server -- restricted to Google Docs/Drive to keep this field from ever
+  /// becoming an SSRF surface. See googleDocsUrlSchema.
+  documentUrl    String?
   reviewDueAt    DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @default(now()) @updatedAt

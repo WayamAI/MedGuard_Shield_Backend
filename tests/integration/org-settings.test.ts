@@ -89,4 +89,47 @@ describe("GET/PATCH /api/organization/settings", () => {
     const audit = await prisma.auditEvent.findFirst({ where: { organizationId: ids.organizationId, action: "SETTINGS_UPDATED" } });
     expect(audit?.metadata).toMatchObject({ assessmentCadenceDays: 90 });
   });
+
+  it("accepts a Google Docs/Drive policyLibraryUrl and returns it from GET", async () => {
+    const res = await asAdmin("/api/organization/settings").send({
+      policyLibraryUrl: "https://drive.google.com/drive/folders/abc",
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.data.policyLibraryUrl).toBe("https://drive.google.com/drive/folders/abc");
+
+    const get = await request(app).get("/api/organization/settings").set("Authorization", `Bearer ${viewerToken}`);
+    expect(get.body.data.policyLibraryUrl).toBe("https://drive.google.com/drive/folders/abc");
+  });
+
+  it("rejects a non-Google-Docs policyLibraryUrl and writes nothing", async () => {
+    const res = await asAdmin("/api/organization/settings").send({ policyLibraryUrl: "https://evil.example.com/x" });
+    expect(res.status).toBe(400);
+
+    const get = await request(app).get("/api/organization/settings").set("Authorization", `Bearer ${viewerToken}`);
+    expect(get.body.data.policyLibraryUrl).toBeNull();
+  });
+
+  it("is admin-only to change policyLibraryUrl, same as the other settings", async () => {
+    const res = await request(app)
+      .patch("/api/organization/settings")
+      .set("Authorization", `Bearer ${viewerToken}`)
+      .send({ policyLibraryUrl: "https://drive.google.com/drive/folders/abc" });
+    expect(res.status).toBe(403);
+  });
+
+  it("audits a policyLibraryUrl change as an old -> new value", async () => {
+    await asAdmin("/api/organization/settings").send({ policyLibraryUrl: "https://drive.google.com/drive/folders/old" });
+    await asAdmin("/api/organization/settings").send({ policyLibraryUrl: "https://drive.google.com/drive/folders/new" });
+
+    const audit = await prisma.auditEvent.findFirst({
+      where: { organizationId: ids.organizationId, action: "SETTINGS_UPDATED" },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(audit?.metadata).toMatchObject({
+      policyLibraryUrlChange: {
+        from: "https://drive.google.com/drive/folders/old",
+        to: "https://drive.google.com/drive/folders/new",
+      },
+    });
+  });
 });

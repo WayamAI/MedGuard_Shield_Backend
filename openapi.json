@@ -1676,12 +1676,19 @@
                         },
                         "mfaRequired": {
                           "type": "boolean"
+                        },
+                        "policyLibraryUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "accessStaleAfterDays",
                         "assessmentCadenceDays",
-                        "mfaRequired"
+                        "mfaRequired",
+                        "policyLibraryUrl"
                       ],
                       "additionalProperties": false
                     }
@@ -1737,8 +1744,12 @@
                   },
                   "mfaRequired": {
                     "type": "boolean"
-                  }
+                  },
+                  "policyLibraryUrl": {}
                 },
+                "required": [
+                  "policyLibraryUrl"
+                ],
                 "additionalProperties": false
               }
             }
@@ -1767,12 +1778,19 @@
                         },
                         "mfaRequired": {
                           "type": "boolean"
+                        },
+                        "policyLibraryUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
                       "required": [
                         "accessStaleAfterDays",
                         "assessmentCadenceDays",
-                        "mfaRequired"
+                        "mfaRequired",
+                        "policyLibraryUrl"
                       ],
                       "additionalProperties": false
                     }
@@ -12874,6 +12892,12 @@
                               "null"
                             ]
                           },
+                          "documentUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "reviewDueAt": {
                             "type": [
                               "string",
@@ -12905,6 +12929,7 @@
                           "status",
                           "owner",
                           "evidenceRef",
+                          "documentUrl",
                           "reviewDueAt",
                           "reviewOverdue",
                           "controlCount",
@@ -13028,6 +13053,7 @@
                       }
                     ]
                   },
+                  "documentUrl": {},
                   "reviewDueAt": {
                     "anyOf": [
                       {},
@@ -13039,7 +13065,8 @@
                 },
                 "required": [
                   "name",
-                  "description"
+                  "description",
+                  "documentUrl"
                 ],
                 "additionalProperties": false
               }
@@ -13094,6 +13121,12 @@
                             "null"
                           ]
                         },
+                        "documentUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "reviewDueAt": {
                           "type": [
                             "string",
@@ -13121,6 +13154,7 @@
                         "status",
                         "owner",
                         "evidenceRef",
+                        "documentUrl",
                         "reviewDueAt",
                         "createdAt",
                         "updatedAt",
@@ -13218,6 +13252,12 @@
                             "null"
                           ]
                         },
+                        "documentUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "reviewDueAt": {
                           "type": [
                             "string",
@@ -13257,6 +13297,7 @@
                         "status",
                         "owner",
                         "evidenceRef",
+                        "documentUrl",
                         "reviewDueAt",
                         "reviewOverdue",
                         "createdAt",
@@ -13359,6 +13400,7 @@
                       }
                     ]
                   },
+                  "documentUrl": {},
                   "reviewDueAt": {
                     "anyOf": [
                       {},
@@ -13421,6 +13463,12 @@
                             "null"
                           ]
                         },
+                        "documentUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "reviewDueAt": {
                           "type": [
                             "string",
@@ -13448,6 +13496,7 @@
                         "status",
                         "owner",
                         "evidenceRef",
+                        "documentUrl",
                         "reviewDueAt",
                         "createdAt",
                         "updatedAt",
@@ -13550,6 +13599,12 @@
                             "null"
                           ]
                         },
+                        "documentUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
                         "reviewDueAt": {
                           "type": [
                             "string",
@@ -13577,6 +13632,7 @@
                         "status",
                         "owner",
                         "evidenceRef",
+                        "documentUrl",
                         "reviewDueAt",
                         "createdAt",
                         "updatedAt",

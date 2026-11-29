@@ -532,6 +532,7 @@ export const policyListItemSchema = z.object({
   status: policyStatus,
   owner: z.string().nullable(),
   evidenceRef: z.string().nullable(),
+  documentUrl: z.string().nullable(),
   reviewDueAt: nullableIso,
   reviewOverdue: z.boolean(),
   controlCount: z.number().int(),
@@ -548,6 +549,7 @@ export const policyDetailResponseSchema = dataEnvelope(
     status: policyStatus,
     owner: z.string().nullable(),
     evidenceRef: z.string().nullable(),
+    documentUrl: z.string().nullable(),
     reviewDueAt: nullableIso,
     reviewOverdue: z.boolean(),
     createdAt: z.string(),
@@ -565,6 +567,7 @@ const rawPolicySchema = z.object({
   status: policyStatus,
   owner: z.string().nullable(),
   evidenceRef: z.string().nullable(),
+  documentUrl: z.string().nullable(),
   reviewDueAt: nullableIso,
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -804,6 +807,7 @@ export const orgSettingsResponseSchema = dataEnvelope(
     accessStaleAfterDays: z.number().int(),
     assessmentCadenceDays: z.number().int(),
     mfaRequired: z.boolean(),
+    policyLibraryUrl: z.string().nullable(),
   }),
 );
 

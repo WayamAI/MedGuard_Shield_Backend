@@ -6,6 +6,7 @@ import { created, ok, paged } from "../lib/http.js";
 import { pageMeta, pageParams, paginationQuery } from "../lib/pagination.js";
 import { diffFields, recordAudit } from "../services/auditService.js";
 import { maybeSendCsv } from "../lib/csv.js";
+import { googleDocsUrlSchema } from "../lib/googleDocsUrl.js";
 import {
   archivePolicy, createPolicy, getPolicyById, listPolicies, setPolicyControl, updatePolicy,
 } from "../services/policyService.js";
@@ -27,6 +28,7 @@ export const createBody = z.object({
   status: z.enum(STATUSES).optional(),
   owner: z.string().trim().max(120).nullable().optional(),
   evidenceRef: z.string().trim().max(500).nullable().optional(),
+  documentUrl: googleDocsUrlSchema,
   reviewDueAt: z.coerce.date().nullable().optional(),
 });
 

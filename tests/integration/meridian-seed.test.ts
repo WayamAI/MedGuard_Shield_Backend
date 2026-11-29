@@ -121,4 +121,15 @@ describe("Meridian Health System seed — headline facts", () => {
     expect(policy?.reviewDueAt).not.toBeNull();
     expect(policy!.reviewDueAt!.getTime()).toBeLessThan(Date.now());
   });
+
+  it("every one of the 4 policies has a Google Docs documentUrl, and the org has a policyLibraryUrl", async () => {
+    const policies = await prisma.policy.findMany({ select: { name: true, documentUrl: true } });
+    expect(policies).toHaveLength(4);
+    for (const p of policies) {
+      expect(p.documentUrl, `${p.name} should have a documentUrl`).toMatch(/^https:\/\/docs\.google\.com\//);
+    }
+
+    const org = await prisma.organization.findUnique({ where: { slug: "meridian" } });
+    expect(org?.policyLibraryUrl).toBe("https://drive.google.com/drive/folders/1YzQpFypotEa4FhfdyfqGwE13i5pchtcV");
+  });
 });

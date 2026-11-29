@@ -139,6 +139,40 @@ Every endpoint's exact request/response shape is in `openapi.json` — regenerat
 | Ingestion API keys (ADMIN) | `GET /api-keys`, `POST /api-keys`, `POST /api-keys/:id/revoke` |
 | Global search | `GET /search?q=...` |
 
+## Policy document links (Google Docs / Drive only)
+
+`Policy.documentUrl` (`GET`/`POST`/`PATCH /policies`) and `Organization.policyLibraryUrl`
+(`GET`/`PATCH /organization/settings`, ADMIN only) are both plain strings, nullable,
+validated server-side by one shared Zod schema
+(`src/lib/googleDocsUrl.ts`). The server **only stores** these URLs — nothing
+in the backend ever fetches them, so there is no SSRF surface, but that also
+means the backend cannot vouch for what a link actually resolves to beyond
+its own hostname.
+
+**Allow-list, exactly:**
+- scheme must be `https:`
+- hostname must be exactly `docs.google.com` or `drive.google.com` (no
+  subdomains, no suffix tricks like `docs.google.com.evil.com`)
+- no userinfo (`user:pass@`) and no port
+- max 2048 characters
+- an empty string clears the field (stored as `null`); a field left out of a
+  `PATCH` body is left unchanged
+
+A rejected URL comes back as the normal 400 validation error, with a message
+saying only Google Docs/Drive links are allowed.
+
+**Frontend requirements, both because the backend doesn't re-check on render
+and because an attacker who compromises the one person who can PATCH this
+field (or finds some other way past the server check) shouldn't get a
+client-side open redirect for free:**
+- Render the link as `<a href={url} target="_blank" rel="noopener noreferrer">`.
+  `noopener` stops the opened tab from reaching back into `window.opener`;
+  `noreferrer` additionally drops the `Referer` header.
+- Re-run the same allow-list check client-side before rendering a link at
+  all (scheme `https:`, hostname exactly `docs.google.com` or
+  `drive.google.com`, no userinfo, no port) — don't trust that every byte
+  that reaches the browser already passed the server's copy of this check.
+
 ## Demo accounts
 
 | Command | Org | Password source |
