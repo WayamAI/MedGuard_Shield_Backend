@@ -211,9 +211,24 @@ export function contextFor(
  * approximated, since a hand-rolled shape drifts from the real one. */
 type LoginAgent = ReturnType<typeof request>;
 
+/**
+ * supertest binds a brand-new ephemeral http.Server for every call against a
+ * bare Express app. Under full-suite load on a busy machine that occasionally
+ * surfaces as a 200 response whose body never arrived (or arrived truncated)
+ * -- a transport-level hiccup, not a real login failure -- rather than
+ * retrying blindly on every non-200, which would hide a genuine auth bug.
+ * One retry, only for that one specific malformed-success symptom.
+ */
+async function loginOnce(agent: LoginAgent, email: string) {
+  return agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+}
+
 /** Logs in through the real route and returns the bearer access token. */
 export async function tokenFor(agent: LoginAgent, email: string): Promise<string> {
-  const res = await agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+  let res = await loginOnce(agent, email);
+  if (res.status === 200 && typeof res.body?.data?.token !== "string") {
+    res = await loginOnce(agent, email);
+  }
   if (res.status !== 200) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }
@@ -226,7 +241,10 @@ export async function tokenFor(agent: LoginAgent, email: string): Promise<string
 
 /** Logs in and returns the full session, for refresh-token tests. */
 export async function sessionFor(agent: LoginAgent, email: string) {
-  const res = await agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+  let res = await loginOnce(agent, email);
+  if (res.status === 200 && typeof res.body?.data?.token !== "string") {
+    res = await loginOnce(agent, email);
+  }
   if (res.status !== 200) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }

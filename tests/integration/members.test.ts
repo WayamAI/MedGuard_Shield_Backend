@@ -52,7 +52,7 @@ describe("member invites", () => {
 
     const audit = await prisma.auditEvent.findMany({ where: { action: { in: ["MEMBER_INVITED", "MEMBER_INVITE_ACCEPTED"] } } });
     expect(audit.map((a) => a.action).sort()).toEqual(["MEMBER_INVITED", "MEMBER_INVITE_ACCEPTED"]);
-  });
+  }, 15_000); // invite + a real SMTP round trip to Mailpit + accept + login + an audit read is five sequential I/O hops; the default 5s budget is tight under full-suite load (see GAP_AUDIT.md B4).
 
   it("is admin-only", async () => {
     const res = await asViewer().post("/api/members/invites").send({ email: "x@test.local", role: "VIEWER" });
