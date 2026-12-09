@@ -109,13 +109,17 @@ Authenticated routes (everything except login/forgot-password/reset-password/acc
 | Route class | Limit | Keyed by |
 |---|---|---|
 | Ordinary authenticated API traffic (assets, risks, vendors, etc.) | 600 req | user |
-| CSV/PDF exports (`?format=csv` on any list route, or the dedicated report routes) | 30 req | user |
+| CSV/PDF exports (`?format=csv` on the routes below, or the dedicated report routes) | 30 req | user |
 | Ingestion API (`POST /api/ingest/:recordType`) | 60 req | API key |
 | `POST /api/auth/login` | 10 failed attempts (successes don't count) | IP |
 | Password reset / invite accept (`forgot-password`, `reset-password`, `accept-invite`) | 20 req | IP |
 | `/api/auth/*`'s other routes (`me`, `mfa/*`, `sessions`, `change-password`, `logout-all`) | 300 req | IP (backstop; low-volume, not the polling surface) |
 
 **The polling budget the 600/15min ceiling was sized for**: the dashboard is expected to poll on a 30-second interval, with up to 6 distinct queries per tick for a busy view (risk distribution, assets list, threats summary, remediations summary, notifications unread-count, access summary). That's 900s/30s = 30 cycles per 15-minute window × 6 queries = 180 requests from passive polling alone — the ceiling (600) gives roughly 3x headroom over that for simultaneous manual use (opening detail views, paging, filtering) on top of the background polling. **If a screen needs to poll more than 6 endpoints every 30 seconds, or poll faster than every 30 seconds, say so before shipping it** — the ceiling was sized for a specific pattern, not derived from nothing.
+
+**Exactly which routes support `?format=csv`** (confirmed against the route source, not just the docs — grep `src/routes/*.ts` for `maybeSendCsv`/`format === "csv"` to re-verify after any route change): `GET /api/assets`, `GET /api/risks`, `GET /api/vendors`, `GET /api/identities`, `GET /api/access`, `GET /api/threats`, `GET /api/controls`, `GET /api/policies`, `GET /api/remediations`, `GET /api/phi-inventory`, and `GET /api/audit` (ADMIN only). No other list route does — `GET /api/dataflows`, `/api/notifications`, `/api/phi-types`, and `/api/members` all ignore `?format=csv` and return their ordinary JSON body regardless. The dedicated report routes (`GET /api/reports/risk-assessment.pdf`/`.csv`) are separate and always export, with no `?format` query needed.
+
+**All 30-per-15-minutes export/template budgets (and every other rate limiter's counters) reset on an API server restart** — the limiter state is in-process memory, not persisted to Postgres or anywhere else. A demo or test session that trips the export ceiling does not need to wait out the 15-minute window; restarting the API process clears it immediately.
 
 ## Endpoints by screen
 

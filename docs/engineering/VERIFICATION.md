@@ -227,7 +227,7 @@ Resumes the round above after a mid-task crash; closes the remaining Phase 4 ite
 - **Response-body contract tests**: one representative route (`GET /api/assets`) end to end — a Zod schema (`src/schemas/responses.ts`) feeds both `openapi.json`'s `"200"` entry and a live test (`tests/integration/openapi-response-contract.test.ts`) parsing the real HTTP response against it. Not all 97 routes — see that file's header comment for the scoping call.
 - **Coverage gates** (`vitest.config.ts`): overall ≥85% (currently 88.74%), `src/services/**/*.ts` as an aggregate group ≥90% lines (currently 90.36% — confirmed glob thresholds evaluate as an aggregate across matched files, not per-file, by deliberately setting one to 99% and seeing a single aggregate `ERROR` line), risk-scoring engine 100%/100%. A handful of individual service files remain below 90% on their own (`controlService.ts` 69%, `memberService.ts` 67%, `identityService.ts` 67%, `dataFlowService.ts` 81%) — not closed.
 - **Suite speed**: `BCRYPT_COST` lowered to 4 under `NODE_ENV=test` only (was a flat 12); `assertProductionBcryptCost()` runs at import time and fails loudly if production ever inherits a value below 12 — proven by `src/services/authService.test.ts` spawning real subprocesses per `NODE_ENV` and reading the cost back out of the bcrypt hash string itself. Before/after: the closest prior full-suite timing on record (Phase 2's feature-build round, a different test count) was 195.42s for the main config alone; this round's three-config total is consistently ~110-145s (see the three consecutive runs below) — comfortably under the 3-minute target.
-- **`effect` npm override**: `package.json`'s `overrides` pins `effect` to `3.22.5` (patched, same 3.x line as the vulnerable `3.20.0` — not the `prisma@6.12.0` major downgrade `npm audit fix --force` would have forced). `npm audit --omit=dev`: **0 vulnerabilities**. Verified `prisma generate`/`migrate deploy`/`db:seed` and the full suite all still work under the override.
+- **`effect` npm override**: `package.json`'s `overrides` pins `effect` to `3.22.5` (patched, same 3.x line as the vulnerable `3.20.0` — not the `prisma@6.12.0` major downgrade `npm audit fix --force` would have forced). `npm audit --omit=dev`: **0 vulnerabilities at the time**. (Drifted later when `exceljs` was added for xlsx import/export; re-fixed in B6, 2026-12-09 — see the entry at the end of this file.) Verified `prisma generate`/`migrate deploy`/`db:seed` and the full suite all still work under the override.
 
 **5. CI actually running, for the first time.** CI only triggers on `main`/PRs-into-main; every commit through this whole multi-day session had gone straight to the `demo/ceo-walkthrough` branch, so none of Phase 3/4's CI changes had ever executed (`gh run list` showed CI's last real run was 2026-09-24). Pushed the branch and opened draft PR #5 ("Drishti production hardening (Phases 1-4)") into `main`, which finally triggered it — and found four previously-undetected bugs across six push/fix/watch cycles, in order:
 
@@ -254,7 +254,7 @@ Run 1: 1142 + 20 + 10 = 1172 passed.  96.84s + 14.73s + 2.51s  = 114.08s total
 Run 2: 1142 + 20 + 10 = 1172 passed.  97.69s + 17.45s + 2.80s  = 117.94s total
 Run 3: 1142 + 20 + 10 = 1172 passed. 108.93s + 21.34s + 3.10s  = 133.37s total
 ```
-All comfortably under the 3-minute (180s) target. `npm run typecheck` (both configs) and `npm run lint`: zero errors. `npm run test:coverage`: overall 88.74%/83.16%/83.77%/88.74% (statements/branches/functions/lines), `src/services` group 90.36% lines, `riskScoring.ts`/`riskFactors.ts` 100%/100%. `npm audit --omit=dev`: 0 vulnerabilities. CI (PR #5, run 45491760284): both jobs green.
+All comfortably under the 3-minute (180s) target. `npm run typecheck` (both configs) and `npm run lint`: zero errors. `npm run test:coverage`: overall 88.74%/83.16%/83.77%/88.74% (statements/branches/functions/lines), `src/services` group 90.36% lines, `riskScoring.ts`/`riskFactors.ts` 100%/100%. `npm audit --omit=dev`: 0 vulnerabilities at the time (drifted later — see B6 below). CI (PR #5, run 45491760284): both jobs green.
 
 ## Phase 5 — frontend-blocking gaps, packaging, CI, docs — 2026-11-25
 
@@ -283,3 +283,55 @@ Run 3: 1218 + 20 + 10 = 1248 passed.  66.11s + 8.93s + 1.74s = 76.78s total
 ```
 
 `npm run typecheck`/`npm run lint`: zero errors. `npm run test:coverage`: overall 92.76%/84.16%/85.18%/92.76% (up from 88.74% overall — the new contract and tenant-isolation tests exercise far more of the codebase), `src/services` group 94.28% lines (up from 90.36%), `riskScoring.ts`/`riskFactors.ts` still 100%/100%.
+
+## B6 — dependency vulnerabilities, 2026-12-09
+
+A same-day health check's `npm audit --omit=dev` found 9 vulnerabilities (6 moderate, 2 high, 1 critical), all introduced after Phase 4/5's "0 vulnerabilities" snapshots above — `exceljs` (added for xlsx import/export) was not part of the dependency tree when those were recorded.
+
+```
+$ npm audit --omit=dev   (before)
+9 vulnerabilities (6 moderate, 2 high, 1 critical)
+```
+`cross-spawn` (critical, standalone) plus `glob`/`archiver-utils`/`archiver`/`zip-stream`, `unzipper`, and `uuid` (all transitively via `exceljs@4.4.0`).
+
+**Step 1 — non-breaking fix:**
+```
+$ npm audit fix
+```
+Resolved `cross-spawn`'s critical finding via a lockfile-only resolution bump (no `package.json` change). Re-ran `npm audit --omit=dev`: 7 vulnerabilities remained (5 moderate, 2 high), all still rooted in `exceljs`.
+
+**Step 2 — scoped overrides for the rest**, added to `package.json`:
+```json
+"overrides": {
+  "effect": "3.22.5",
+  "archiver-utils": { "glob": "14.0.6" },
+  "exceljs": { "unzipper": "0.12.5", "uuid": "11.1.1" }
+}
+```
+`exceljs` itself stays at `4.4.0` — no breaking downgrade to `1.7.0`. `npm install` (clean reinstall, confirmed via `npm ls exceljs unzipper uuid glob archiver archiver-utils zip-stream`) resolved both `archiver-utils` instances (the one directly under `archiver`, and the one nested under `zip-stream`) onto `glob@14.0.6`, and `exceljs`'s own `unzipper`/`uuid` onto the patched versions.
+
+```
+$ npm audit --omit=dev   (after)
+found 0 vulnerabilities
+```
+
+**Reachability check, before deciding to override rather than just document as accepted risk:** `exceljs`'s main entry (`lib/exceljs.nodejs.js`) eagerly `require()`s its streaming `WorkbookReader`/`WorkbookWriter` — the only place `unzipper`/`archiver` are referenced in `exceljs` at all — but `grep -rn "stream.xlsx\|WorkbookWriter\|WorkbookReader" src/` returns nothing: this codebase only ever calls `workbook.xlsx.load(buffer)`/`.writeBuffer()`, the non-streaming, `jszip`-backed path. `uuid` is reachable (used by the conditional-formatting extended-rule transform in the regular load/write path) but only via `uuidv4()` with no arguments, not the buffer-argument call shape the advisory (GHSA-w5hq-g745-h8pq) actually describes. Full writeup in `SECURITY_REVIEW.md`'s Dependencies section.
+
+**Verification that nothing broke:**
+```
+$ npm run typecheck   (both tsconfigs) — 0 errors
+$ npm run lint        — 0 errors
+$ npx vitest run      — Test Files 45 passed (45), Tests 1272 passed (1272)
+$ npm run test:demo-reset     — Test Files 1 passed (1), Tests 20 passed (20)
+$ npm run test:meridian-seed  — Test Files 1 passed (1), Tests 11 passed (11)
+```
+Additionally ran the real `test-data/import/Drishti_Import_Test_Data.import-ready.xlsx` file's `01_Assets` and `99_Broken_Assets` sheets through the actual `validateImport` service against a throwaway organization created in `medguard_test` (deleted immediately after; `medguard_demo` was never touched):
+```
+01_Assets        -> {"totalRows":15,"errors":0,"valid":true}
+99_Broken_Assets -> {"totalRows":9,"errors":8,"valid":false}
+```
+Identical to the pre-override behavior (and to the Dec 9 health check's live `:4100` run against `medguard_demo`) — the 8 broken-assets errors are the same 8 (missing name, bad enum, negative/non-numeric `phiVolume`, bad boolean, formula-injection name, SSN-shaped name, duplicate name).
+
+No server restart was needed: the already-running `:4100` process (started before this fix) had every module already loaded into memory, and a dependency-resolution change on disk doesn't affect a process that isn't re-requiring those modules.
+
+Updated `FRONTEND_HANDOFF.md` with the exact list of `?format=csv`-supporting routes, the `policyLibraryUrl` location correction, and the export/template rate-limit-resets-on-restart note (see that file).
