@@ -1,9 +1,14 @@
-# MedGuard — CSV Import Guide
+# MedGuard — CSV/XLSX Import Guide
 
 How to load real data into MedGuard from a spreadsheet, without a developer
 editing `prisma/seed.ts`.
 
-There are seven importable entities, one file per entity. There is no combined
+Files can be either **`.csv`** or **`.xlsx`**. Both go through the identical
+validation and import pipeline — an `.xlsx` upload is read into exactly the
+same rows a CSV with the same columns would produce, then validated and
+committed the same way.
+
+There are eight importable entities, one file per entity. There is no combined
 file: a single sheet holding assets and the flows between them cannot express
 "this flow needs both of its assets to exist first", and that ordering is the
 whole difficulty.
@@ -14,15 +19,15 @@ whole difficulty.
 
 | Method | Path | What it does |
 |---|---|---|
-| `GET` | `/api/import` | The column contract for all seven entities, as JSON. |
-| `GET` | `/api/import/:entity/template` | Downloads a CSV with the header row and one filled-in example row. |
+| `GET` | `/api/import` | The column contract for all eight entities, as JSON. |
+| `GET` | `/api/import/:entity/template` | Downloads a CSV with the header row and one filled-in example row. Add `?format=xlsx` for an `.xlsx` workbook instead. |
 | `POST` | `/api/import/:entity/validate` | Dry run. Parses and checks everything, writes nothing. |
 | `POST` | `/api/import/:entity` | Imports for real, in a single transaction. |
 
 `:entity` is one of:
 
 ```
-assets   phi-types   data-flows   vendors   access-grants   threats   risks
+assets   phi-types   identities   data-flows   vendors   access-grants   threats   risks
 ```
 
 **All four require the `ADMIN` role.** `ANALYST` and `VIEWER` get `403`; an
@@ -91,15 +96,14 @@ If a name does not resolve, that row fails with
 imported. This is why the import order matters:
 
 ```
-1. assets, phi-types        (no references — import these first)
-2. vendors                  (no references)
-3. data-flows, risks, threats, access-grants   (all reference assets)
+1. assets, phi-types, identities        (no references — import these first)
+2. vendors                              (no references)
+3. data-flows, risks, threats, access-grants   (all reference assets;
+                                                 access-grants also reference identities)
 ```
 
-`Identity.displayName` carries no unique constraint. If two identities share a
-display name, the row fails as ambiguous rather than the server guessing.
-**Identities are not importable** — they are created through the seed or
-directly — so access grants can only be imported for identities that exist.
+`Identity.displayName` and `Identity.email` are each unique per organisation,
+so a name (or a given email) never resolves ambiguously.
 
 ---
 
@@ -113,6 +117,7 @@ Import only ever adds; it never updates.
 |---|---|---|
 | `assets` | `name` | `Asset.name @unique` |
 | `phi-types` | `name` | `PHIType.name @unique` |
+| `identities` | `displayName` | `Identity.displayName @unique`. `email`, if given, is also checked for a clash — both in the file and in the database — even though it is not part of the natural key. |
 | `vendors` | `name` | `Vendor.name @unique` |
 | `data-flows` | `sourceAssetName` + `targetAssetName` + `phiTypeName` | no DB constraint; chosen so the same PHI type cannot be routed twice between the same pair |
 | `access-grants` | `identityName` + `assetName` | `@@unique([identityId, assetId])` |
@@ -153,6 +158,18 @@ write null over it.
 | `name` | string | **yes** | Unique. |
 | `sensitivity` | enum | **yes** | `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
 
+### `identities`
+
+| Column | Type | Required | Notes |
+|---|---|---|---|
+| `displayName` | string | **yes** | Unique. Max 120 chars. |
+| `email` | string | no | Unique if given. Blank for shared or service accounts. |
+| `kind` | enum | no | `USER`, `SERVICE_ACCOUNT`. Defaults to `USER`. |
+| `department` | string | no | |
+| `role` | enum | no | `ADMIN`, `ANALYST`, `VIEWER`. Defaults to `VIEWER`. This is a descriptive access tier on the identity record, unrelated to whether — or how — that person can log into Drishti itself. |
+| `active` | boolean | no | Defaults to true. |
+| `mfaEnabled` | boolean | no | Defaults to false. |
+
 ### `data-flows`
 
 | Column | Type | Required | Notes |
@@ -176,7 +193,7 @@ write null over it.
 
 | Column | Type | Required | Notes |
 |---|---|---|---|
-| `identityName` | ref → Identity | **yes** | `Identity.displayName`. Must exist and be unambiguous. |
+| `identityName` | ref → Identity | **yes** | `Identity.displayName`. Must already exist — import `identities` first. |
 | `assetName` | ref → Asset | **yes** | Must exist. |
 | `level` | enum | no | `READ`, `WRITE`, `ADMIN`. Defaults to `READ`. |
 | `grantedAt` | date | no | Defaults to today. |
@@ -273,14 +290,18 @@ needed because the column was filled in.
 
 ## File handling and safety
 
-- **`.csv` only**, by filename. Anything else is refused with 400.
-- **2MB maximum.** Larger uploads are refused with `413 FILE_TOO_LARGE` before
-  the file is parsed. That is roughly 20,000 rows — well past a realistic
-  estate.
+- **`.csv` or `.xlsx` only**, by filename. Anything else — including `.xlsm`
+  and any other macro-enabled or unrecognized extension — is refused with 400.
+- **2MB maximum**, for either format. Larger uploads are refused with
+  `413 FILE_TOO_LARGE` before the file is parsed. That is roughly 20,000 CSV
+  rows — well past a realistic estate.
 - Files are held **in memory** and never written to disk.
 - **No cell is ever executed or evaluated.** Every value is coerced to a string,
   number, boolean or date and handed to Prisma as a bound parameter. A name
-  containing SQL is stored as text, exactly as typed.
+  containing SQL is stored as text, exactly as typed. An `.xlsx` formula cell
+  is read as its cached result — the value Excel itself last computed when the
+  file was saved — never evaluated by the server.
+- For `.xlsx`, only the **first worksheet** is read.
 - **Formula-injection guard.** A text cell starting with `=`, `+`, `-`, `@`, a
   tab or a carriage return is **rejected**, because MedGuard renders these
   strings back into a UI and will export them to CSV again, and a value that

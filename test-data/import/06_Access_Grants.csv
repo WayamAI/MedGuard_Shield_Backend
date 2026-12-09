@@ -1,0 +1,26 @@
+identityName,assetName,level,grantedAt,lastUsedAt
+Kavya Menon,Genomics Sequencing Store,ADMIN,2025-04-06,2026-11-25
+svc-genomics-export,Genomics Sequencing Store,WRITE,2025-07-15,
+Daniel Fischer (contractor),Genomics Sequencing Store,ADMIN,2025-10-23,2026-01-21
+Samuel Ortiz,Oncology Treatment Planner,WRITE,2024-06-10,2026-11-26
+Rhea Kapoor,Pharmacy Dispensing System,ADMIN,2024-03-02,2026-11-27
+Aisha Rahman (former staff),Pharmacy Dispensing System,WRITE,2024-09-18,2026-05-21
+Leo Brandt,Telehealth Video Gateway,ADMIN,2026-01-31,2026-11-24
+Tomas Novak,Radiology Reporting DB,ADMIN,2023-08-15,2026-11-26
+svc-research-etl,Radiology Reporting DB,READ,2024-12-27,2026-11-26
+Marcus Webb,Claims Reconciliation DB,ADMIN,2025-02-15,2026-11-27
+svc-claims-batch,Claims Reconciliation DB,WRITE,2025-02-15,2026-11-27
+Daniel Fischer (contractor),Claims Reconciliation DB,ADMIN,2025-10-23,2026-01-31
+Ines Duarte,Research Data Warehouse,ADMIN,2025-07-15,2026-11-23
+svc-research-etl,Research Data Warehouse,WRITE,2024-12-27,2026-11-27
+Owen Price,Emergency Triage Tablet Fleet,WRITE,2026-03-22,2026-11-27
+Farah Siddiqui,Mental Health Case Notes,WRITE,2025-10-03,2026-11-26
+Owen Price,Mental Health Case Notes,READ,2026-03-22,
+svc-dialysis-collector,Dialysis Unit Monitor Hub,WRITE,2025-11-12,2026-11-27
+Samuel Ortiz,Blood Bank Inventory System,READ,2026-01-31,2026-11-15
+Ines Duarte,Patient Feedback Survey Tool,READ,2026-08-29,2026-10-28
+Leo Brandt,Mental Health Case Notes,ADMIN,2026-05-11,
+Marcus Webb,Maternity Records Store,READ,2026-06-30,2026-07-10
+Kavya Menon,Research Data Warehouse,READ,2026-01-31,2026-11-07
+Tomas Novak,Cardiology Results Viewer,READ,2025-07-15,2026-03-22
+Rhea Kapoor,Oncology Treatment Planner,READ,2025-10-23,2026-11-22

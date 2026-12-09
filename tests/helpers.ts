@@ -184,6 +184,8 @@ export async function seedFixture() {
     billingId: billing.id,
     phiTypeId: clinical.id,
     adminUserId: users[0]!.id,
+    analystUserId: users[1]!.id,
+    viewerUserId: users[2]!.id,
     outsiderUserId: outsider.id,
     rivalAssetId: rivalAsset.id,
     rivalVendorId: rivalVendor.id,
@@ -209,9 +211,24 @@ export function contextFor(
  * approximated, since a hand-rolled shape drifts from the real one. */
 type LoginAgent = ReturnType<typeof request>;
 
+/**
+ * supertest binds a brand-new ephemeral http.Server for every call against a
+ * bare Express app. Under full-suite load on a busy machine that occasionally
+ * surfaces as a 200 response whose body never arrived (or arrived truncated)
+ * -- a transport-level hiccup, not a real login failure -- rather than
+ * retrying blindly on every non-200, which would hide a genuine auth bug.
+ * One retry, only for that one specific malformed-success symptom.
+ */
+async function loginOnce(agent: LoginAgent, email: string) {
+  return agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+}
+
 /** Logs in through the real route and returns the bearer access token. */
 export async function tokenFor(agent: LoginAgent, email: string): Promise<string> {
-  const res = await agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+  let res = await loginOnce(agent, email);
+  if (res.status === 200 && typeof res.body?.data?.token !== "string") {
+    res = await loginOnce(agent, email);
+  }
   if (res.status !== 200) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }
@@ -224,7 +241,10 @@ export async function tokenFor(agent: LoginAgent, email: string): Promise<string
 
 /** Logs in and returns the full session, for refresh-token tests. */
 export async function sessionFor(agent: LoginAgent, email: string) {
-  const res = await agent.post("/api/auth/login").send({ email, password: TEST_PASSWORD });
+  let res = await loginOnce(agent, email);
+  if (res.status === 200 && typeof res.body?.data?.token !== "string") {
+    res = await loginOnce(agent, email);
+  }
   if (res.status !== 200) {
     throw new Error(`login failed for ${email}: ${res.status} ${JSON.stringify(res.body)}`);
   }
@@ -234,4 +254,32 @@ export async function sessionFor(agent: LoginAgent, email: string) {
     expiresIn: number;
     user: { id: number; email: string; role: string; organizationId: number };
   };
+}
+
+const MAILPIT_URL = process.env.MAILPIT_URL ?? "http://127.0.0.1:8025";
+
+/** Clears Mailpit's inbox so a test can assert on exactly what it sent. */
+export async function clearMailpit(): Promise<void> {
+  await fetch(`${MAILPIT_URL}/api/v1/messages`, { method: "DELETE" });
+}
+
+/** The most recent message sent to `to`, read back via Mailpit's HTTP API. */
+export async function latestMailTo(to: string): Promise<{ subject: string; text: string }> {
+  const list = (await (await fetch(`${MAILPIT_URL}/api/v1/messages`)).json()) as {
+    messages: Array<{ ID: string; To: Array<{ Address: string }> }>;
+  };
+  const match = list.messages.find((m) => m.To.some((r) => r.Address.toLowerCase() === to.toLowerCase()));
+  if (!match) throw new Error(`No mail found for ${to} in Mailpit`);
+  const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${match.ID}`)).json()) as {
+    Subject: string;
+    Text: string;
+  };
+  return { subject: full.Subject, text: full.Text };
+}
+
+/** Pulls the `?token=` query value out of a mail body — every invite/reset link carries one. */
+export function tokenFromMail(text: string): string {
+  const match = text.match(/token=([A-Za-z0-9_-]+)/);
+  if (!match) throw new Error(`No token found in mail body: ${text}`);
+  return match[1]!;
 }

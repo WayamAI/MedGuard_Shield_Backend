@@ -1,0 +1,9 @@
+assetName,severity,status,title,description,detectedAt,resolvedAt
+Genomics Sequencing Store,CRITICAL,OPEN,Unencrypted genome export to research warehouse,Unencrypted genome export to research warehouse. Flagged by data flow review.,2026-11-24,
+Pharmacy Dispensing System,HIGH,OPEN,Former pharmacist account still has WRITE access,Former pharmacist account still has WRITE access. Flagged by access review.,2026-11-22,
+Telehealth Video Gateway,HIGH,INVESTIGATING,Brute-force login attempts from overseas IP range,Brute-force login attempts from overseas IP range. Flagged by SIEM alert.,2026-11-26,
+Emergency Triage Tablet Fleet,MEDIUM,OPEN,Shared triage tablets without screen lock,Shared triage tablets without screen lock. Flagged by internal audit.,2026-11-13,
+Claims Reconciliation DB,HIGH,OPEN,Vendor BAA lapsed for claims clearing house,Vendor BAA lapsed for claims clearing house. Flagged by vendor management.,2026-11-25,
+Dialysis Unit Monitor Hub,MEDIUM,INVESTIGATING,Outdated firmware on dialysis gateway,Outdated firmware on dialysis gateway. Flagged by vulnerability scan.,2026-11-07,
+Research Data Warehouse,LOW,RESOLVED,Phishing email targeting research staff,Phishing email targeting research staff. Flagged by user report.,2026-10-18,2026-10-20
+Patient Feedback Survey Tool,CRITICAL,RESOLVED,Misconfigured public bucket for survey exports,Misconfigured public bucket for survey exports. Flagged by cloud posture scan.,2026-09-28,2026-10-02

@@ -10,21 +10,22 @@ import {
 } from "../services/identityService.js";
 import { onAssetsChanged } from "../services/riskTriggers.js";
 import { prisma } from "../lib/prisma.js";
+import { maybeSendCsv } from "../lib/csv.js";
 
 export const identitiesRouter = Router();
 
 const KINDS = ["USER", "SERVICE_ACCOUNT"] as const;
 const ROLES = ["ADMIN", "ANALYST", "VIEWER"] as const;
-const idParam = z.object({ id: z.coerce.number().int().positive() });
+export const idParam = z.object({ id: z.coerce.number().int().positive() });
 
-const listQuery = paginationQuery.extend({
+export const listQuery = paginationQuery.extend({
   search: z.string().trim().min(1).max(120).optional(),
   kind: z.enum(KINDS).optional(),
   active: z.coerce.boolean().optional(),
   includeArchived: z.coerce.boolean().optional(),
 });
 
-const createBody = z.object({
+export const createBody = z.object({
   displayName: z.string().trim().min(1).max(120),
   email: z.string().email().nullable().optional(),
   kind: z.enum(KINDS).optional(),
@@ -34,7 +35,7 @@ const createBody = z.object({
   mfaEnabled: z.boolean().optional(),
 });
 
-const patchBody = createBody.partial().refine(
+export const patchBody = createBody.partial().refine(
   (v) => Object.keys(v).length > 0,
   { message: "Provide at least one field to update" },
 );
@@ -42,9 +43,27 @@ const patchBody = createBody.partial().refine(
 
 identitiesRouter.get("/", validate({ query: listQuery }), async (req, res, next) => {
   try {
+    const ctx = ctxOf(req);
     const q = listQuery.parse(req.query);
+    if (req.query.format === "csv") {
+      const { items } = await listIdentities(ctx, q, {});
+      await recordAudit(ctx, { action: "DATA_EXPORTED", entityType: "Identity", metadata: { count: items.length }, req });
+      maybeSendCsv(req, res, "identities.csv", items, [
+        { header: "ID", value: (i) => i.id },
+        { header: "Display Name", value: (i) => i.displayName },
+        { header: "Email", value: (i) => i.email ?? "" },
+        { header: "Kind", value: (i) => i.kind },
+        { header: "Department", value: (i) => i.department ?? "" },
+        { header: "Role", value: (i) => i.role ?? "" },
+        { header: "Active", value: (i) => i.active },
+        { header: "MFA Enabled", value: (i) => i.mfaEnabled },
+        { header: "Active Grants", value: (i) => i.activeGrants },
+        { header: "Archived", value: (i) => (i.archivedAt ? "yes" : "no") },
+      ]);
+      return;
+    }
     const page = pageParams(q);
-    const { items, total } = await listIdentities(ctxOf(req), q, page);
+    const { items, total } = await listIdentities(ctx, q, page);
     paged(res, items, pageMeta(page, total));
   } catch (err) {
     next(err);

@@ -57,6 +57,7 @@ export async function listPolicies(
       status: p.status,
       owner: p.owner,
       evidenceRef: p.evidenceRef,
+      documentUrl: p.documentUrl,
       reviewDueAt: p.reviewDueAt,
       reviewOverdue: p.reviewDueAt !== null && p.reviewDueAt.getTime() < now,
       controlCount: p._count.controls,
@@ -80,6 +81,7 @@ export async function getPolicyById(ctx: TenantContext, id: number) {
     status: policy.status,
     owner: policy.owner,
     evidenceRef: policy.evidenceRef,
+    documentUrl: policy.documentUrl,
     reviewDueAt: policy.reviewDueAt,
     reviewOverdue: policy.reviewDueAt !== null && policy.reviewDueAt.getTime() < Date.now(),
     createdAt: policy.createdAt,
@@ -101,6 +103,7 @@ export type PolicyWriteInput = {
   status?: PolicyStatus;
   owner?: string | null;
   evidenceRef?: string | null;
+  documentUrl?: string | null;
   reviewDueAt?: Date | null;
 };
 

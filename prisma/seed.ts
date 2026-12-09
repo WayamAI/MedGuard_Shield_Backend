@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { pathToFileURL } from "node:url";
 import type {
   AccessLevel, AssetType, BaaStatus, IdentityKind, Sensitivity,
   ThreatSeverity, ThreatStatus,
@@ -106,6 +107,10 @@ const USERS: Array<{ email: string; role: "ADMIN" | "ANALYST" | "VIEWER" }> = [
   { email: "admin@meridian.org", role: "ADMIN" },
   { email: "f.alrashid@meridian.org", role: "ANALYST" },
   { email: "a.patel@meridian.org", role: "VIEWER" },
+  // wayam.ai-branded aliases for the same three roles, same org, same password.
+  { email: "admin@wayam.ai", role: "ADMIN" },
+  { email: "analyst@wayam.ai", role: "ANALYST" },
+  { email: "viewer@wayam.ai", role: "VIEWER" },
 ];
 
 /**
@@ -303,39 +308,60 @@ const CONTROLS: Array<{
   },
 ];
 
-/** A small policy register, each backed by the controls that implement it. */
+/**
+ * A small policy register, each backed by the controls that implement it.
+ *
+ * `documentUrl` maps each policy to the best-matching doc by topic, from the
+ * fixed 6-doc set B3 supplied:
+ *   Information Access Management Policy  -> POL-AC-001 Access Control & Least Privilege
+ *   Data Encryption Policy                -> POL-EN-002 Data Encryption
+ *   Third-Party Risk Management Policy    -> POL-TP-003 Third-Party Risk Management & BAA
+ *   Audit Controls Policy                 -> POL-AL-004 Audit Logging & Monitoring
+ * Meridian has exactly 4 policies and that count does not change here. The
+ * other two docs (POL-BR-005 Backup & Disaster Recovery, POL-IR-006 Incident
+ * Response & Breach Notification) have no matching policy row; they are
+ * reached through Organization.policyLibraryUrl instead.
+ */
 const POLICIES: Array<{
   name: string; description: string;
   status: "DRAFT" | "ACTIVE" | "UNDER_REVIEW" | "ARCHIVED";
-  owner: string; evidenceRef: string | null; reviewDueInDays: number | null;
+  owner: string; evidenceRef: string | null; documentUrl: string; reviewDueInDays: number | null;
   controls: string[];
 }> = [
   {
     name: "Information Access Management Policy",
     description: "How access to systems holding PHI is requested, approved, reviewed and revoked.",
     status: "ACTIVE", owner: "Fatima Al-Rashid",
-    evidenceRef: "policies/iam-v3.pdf", reviewDueInDays: 45,
+    evidenceRef: "policies/iam-v3.pdf",
+    documentUrl: "https://docs.google.com/document/d/1ZkIDacSbzg_OuGcaXmh23qDt8HqUHm84ADm6XT3UcFw/edit",
+    reviewDueInDays: 45,
     controls: ["mfa", "least-privilege", "access-review"],
   },
   {
     name: "Data Encryption Policy",
     description: "Required encryption for PHI at rest and in transit, and key management.",
     status: "ACTIVE", owner: "Marcus Thompson",
-    evidenceRef: "policies/encryption-v2.pdf", reviewDueInDays: 120,
+    evidenceRef: "policies/encryption-v2.pdf",
+    documentUrl: "https://docs.google.com/document/d/1BRFx8ynfR385LSsm7CcmI8vzEGgugurNRByscgh4wCg/edit",
+    reviewDueInDays: 120,
     controls: ["encryption-rest", "encryption-transit"],
   },
   {
     name: "Third-Party Risk Management Policy",
     description: "Due diligence, BAA execution and reassessment cadence for vendors touching PHI.",
     status: "UNDER_REVIEW", owner: "Fatima Al-Rashid",
-    evidenceRef: null, reviewDueInDays: -14,
+    evidenceRef: null,
+    documentUrl: "https://docs.google.com/document/d/14CCrL4HBFEU4wCM33yp_qCrXVZx3o_LdBsj9qaVD8l4/edit",
+    reviewDueInDays: -14,
     controls: ["vendor-baa"],
   },
   {
     name: "Audit Controls Policy",
     description: "What is logged, how long it is retained and who may read it.",
     status: "DRAFT", owner: "Marcus Thompson",
-    evidenceRef: null, reviewDueInDays: null,
+    evidenceRef: null,
+    documentUrl: "https://docs.google.com/document/d/1GmddVizYYypi6AwPKfeaG7Q4hj28pTiTQ61KeQaIYCM/edit",
+    reviewDueInDays: null,
     controls: ["audit-logging"],
   },
 ];
@@ -419,7 +445,19 @@ const REMEDIATIONS: Array<{
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
 
-async function main() {
+export async function main() {
+  // This script TRUNCATEs real tables and creates accounts with a shared,
+  // low-entropy password (DEMO_USER_PASSWORD) -- fine for a demo database,
+  // never acceptable against production. Same override pattern as
+  // seed-demo.ts, for the same reason: refuse outright rather than trust
+  // the caller to remember not to run this there.
+  if (process.env.NODE_ENV === "production" && process.env.SEED_ALLOW_PRODUCTION !== "yes") {
+    throw new Error(
+      "Refusing to run this destructive demo seed with NODE_ENV=production. " +
+      "Set SEED_ALLOW_PRODUCTION=yes if that is genuinely what you want.",
+    );
+  }
+
   // Idempotent, and RESTART IDENTITY keeps primary keys stable across
   // reseeds -- deleteMany() would leave the sequences advanced, so every
   // reseed would shift every id and break any link the frontend had saved.
@@ -436,11 +474,16 @@ async function main() {
       '"Asset", "PHIType", "OrganizationMember", "User" RESTART IDENTITY CASCADE',
   );
 
+  // The library folder holds every policy doc Meridian has, including the
+  // two (Backup & Disaster Recovery, Incident Response & Breach
+  // Notification) with no matching row in POLICIES below.
+  const MERIDIAN_POLICY_LIBRARY_URL = "https://drive.google.com/drive/folders/1YzQpFypotEa4FhfdyfqGwE13i5pchtcV";
+
   // The founding organisation. Upserted so a reseed reuses the same id.
   const org = await prisma.organization.upsert({
     where: { slug: "meridian" },
-    update: {},
-    create: { name: "Meridian Health System", slug: "meridian" },
+    update: { policyLibraryUrl: MERIDIAN_POLICY_LIBRARY_URL },
+    create: { name: "Meridian Health System", slug: "meridian", policyLibraryUrl: MERIDIAN_POLICY_LIBRARY_URL },
   });
   const organizationId = org.id;
 
@@ -631,7 +674,7 @@ async function main() {
       data: {
         organizationId,
         name: p.name, description: p.description, status: p.status,
-        owner: p.owner, evidenceRef: p.evidenceRef,
+        owner: p.owner, evidenceRef: p.evidenceRef, documentUrl: p.documentUrl,
         reviewDueAt: p.reviewDueInDays === null ? null : daysAgo(-p.reviewDueInDays),
       },
     });
@@ -719,9 +762,14 @@ async function main() {
   );
 }
 
-main()
-  .catch((err) => {
-    console.error("[seed] failed:", err);
-    process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+// Only auto-run when invoked directly (`npm run db:seed`), not when imported
+// — `tests/integration/meridian-seed.test.ts` imports `main` to exercise this
+// script's output without triggering a second run or an unwanted disconnect.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .catch((err) => {
+      console.error("[seed] failed:", err);
+      process.exit(1);
+    })
+    .finally(() => prisma.$disconnect());
+}
